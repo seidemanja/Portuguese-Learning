@@ -1,0 +1,175 @@
+{
+ "personLabels": ["eu", "tu", "nós", "eles/elas/vocês"],
+ "personNote": "Row 2 ('tu') uses the same verb form shown in the source files for você/ele/ela — per this project's permanent spec, gaúcho 'tu' takes the 3rd-person-singular form, not the classic tu-conjugated form.",
+ "regularEndings": {
+  "present": {"ar": ["o","a","amos","am"], "er": ["o","e","emos","em"], "ir": ["o","e","imos","em"]},
+  "presentSubjunctive": {"ar": ["e","e","emos","em"], "er": ["a","a","amos","am"], "ir": ["a","a","amos","am"]},
+  "imperativeAffirmative": {"ar": ["e", null, null, "em"], "er": ["a", null, null, "am"], "ir": ["a", null, null, "am"], "note": "Addressed directly to tu/vocês only; no eu or nós form. Singular ending mirrors the present-subjunctive tu row."},
+  "preterite": {"ar": ["ei","ou","amos","aram"], "er": ["i","eu","emos","eram"], "ir": ["i","iu","imos","iram"]},
+  "imperfect": {"ar": ["ava","ava","ávamos","avam"], "er": ["ia","ia","íamos","iam"], "ir": ["ia","ia","íamos","iam"]},
+  "pastSubjunctive": {"ar": ["asse","asse","ássemos","assem"], "er": ["esse","esse","êssemos","essem"], "ir": ["isse","isse","íssemos","issem"]},
+  "futureSimple": {"all": ["ei","á","emos","ão"], "note": "Added to the bare infinitive for all three conjugations."},
+  "futureSubjunctive": {"all": [null, null, "mos", "em"], "note": "Bare infinitive for eu/tu, infinitive+mos for nós, infinitive+em for eles."},
+  "conditional": {"all": ["ia","ia","íamos","iam"], "note": "Added to the infinitive (regulars) or to the same irregular stem used in the future simple."}
+ },
+ "compoundTenses": {
+  "presentProgressive": {"formula": "present of estar + gerund", "example": {"pt": "Eu estou estudando", "en": "I am studying"}},
+  "presentPerfect": {"formula": "present of ter + past participle", "example": {"pt": "Tenho aprendido português", "en": "I have been learning Portuguese"}},
+  "pastProgressive": {"formula": "imperfect of estar + gerund", "note": "was/were doing"},
+  "pluperfect": {"formula": "imperfect of ter + past participle", "note": "had done; typically used with antes de / antes que / depois de + infinitive, or quando for an already-settled past event", "example": {"pt": "Eu tinha falado com ele antes de sair.", "en": "I had spoken with him before leaving."}},
+  "pluperfectSubjunctive": {"formula": "past subjunctive of ter (tivesse) + past participle", "example": {"pt": "Se você tivesse me dito mais cedo, eu teria te ajudado.", "en": "If you had told me earlier, I would have helped you."}},
+  "futurePerfect": {"formula": "future simple of ter (terei/terá/teremos/terão) + past participle", "example": {"pt": "Eu terei falado com todos antes de você chegar.", "en": "I will have spoken with everyone before you arrive."}}
+ },
+ "moodUsageNotes": {
+  "presentSubjunctive": {
+   "use": "emotions, doubts, wishes, uncertainties in the present",
+   "neverUsedWith": ["conditional-tense sentences", "se (if)"],
+   "triggerPhrases": ["espero que", "é importante que", "quero que", "é possível que", "desejo que", "tomara que", "é necessário que", "duvido que", "caso", "desde que", "a menos que"]
+  },
+  "pastSubjunctive": {
+   "use": "hypothetical/uncertain past, emotions/subjective events about the past",
+   "triggerPhrases": ["era necessário que", "estaria feliz se", "eu queria que"],
+   "pattern": "Se + past subjunctive ... would/should conditional"
+  },
+  "futureSubjunctive": {
+   "use": "future events that are uncertain or conditional, including emotions/subjective events",
+   "triggerWords": ["quando", "se", "assim que", "enquanto", "depois de"],
+   "neverUsedWith": ["esperar que / querer que / desejar que (those take present or imperfect subjunctive only)", "conditional tense (uses future indicative instead)"]
+  },
+  "imperativeAffirmative": {"use": "direct commands to tu/vocês", "sharesIrregularsWith": "presentSubjunctive"}
+ },
+ "irregularVerbs": [
+  {"infinitive": "ser", "translation": "to be", "forms": {
+    "present": ["sou","é","somos","são"],
+    "preterite": ["fui","foi","fomos","foram"],
+    "imperfect": ["era","era","éramos","eram"],
+    "presentSubjunctive": ["seja","seja","sejamos","sejam"],
+    "pastSubjunctive": ["fosse","fosse","fôssemos","fossem"],
+    "futureSubjunctive": ["for","for","formos","forem"]
+  }},
+  {"infinitive": "estar", "translation": "to be (temporary/location/state)", "forms": {
+    "present": ["estou","está","estamos","estão"],
+    "preterite": ["estive","esteve","estivemos","estiveram"],
+    "presentSubjunctive": ["esteja","esteja","estejamos","estejam"],
+    "pastSubjunctive": ["estivesse","estivesse","estivéssemos","estivessem"],
+    "futureSubjunctive": ["estiver","estiver","estivermos","estiverem"]
+  }},
+  {"infinitive": "ir", "translation": "to go", "forms": {
+    "present": ["vou","vai","vamos","vão"],
+    "preterite": ["fui","foi","fomos","foram"],
+    "imperfect": ["ia","ia","íamos","iam"],
+    "presentSubjunctive": ["vá","vá","vamos","vão"],
+    "pastSubjunctive": ["fosse","fosse","fôssemos","fossem"],
+    "futureSubjunctive": ["for","for","formos","forem"]
+  }},
+  {"infinitive": "ter", "translation": "to have", "forms": {
+    "present": ["tenho","tem","temos","têm"],
+    "preterite": ["tive","teve","tivemos","tiveram"],
+    "imperfect": ["tinha","tinha","tínhamos","tinham"],
+    "presentSubjunctive": ["tenha","tenha","tenhamos","tenham"],
+    "pastSubjunctive": ["tivesse","tivesse","tivéssemos","tivessem"],
+    "futureSubjunctive": ["tiver","tiver","tivermos","tiverem"]
+  }},
+  {"infinitive": "vir", "translation": "to come", "forms": {
+    "present": ["venho","vem","vimos","vêm"],
+    "preterite": ["vim","veio","viemos","vieram"],
+    "presentSubjunctive": ["venha","venha","venhamos","venham"],
+    "pastSubjunctive": ["viesse","viesse","viéssemos","viessem"],
+    "futureSubjunctive": ["vier","vier","viermos","vierem"]
+  }},
+  {"infinitive": "ver", "translation": "to see", "forms": {
+    "present": ["vejo","vê","vemos","veem"],
+    "preterite": ["vi","viu","vimos","viram"],
+    "imperfect": ["via","via","víamos","viam"],
+    "presentSubjunctive": ["veja","veja","vejamos","vejam"],
+    "pastSubjunctive": ["visse","visse","víssemos","vissem"],
+    "futureSubjunctive": ["vir","vir","virmos","virem"]
+  }},
+  {"infinitive": "dar", "translation": "to give", "forms": {
+    "present": ["dou","dá","damos","dão"],
+    "preterite": ["dei","deu","demos","deram"],
+    "presentSubjunctive": ["dê","dê","demos","deem"],
+    "pastSubjunctive": ["desse","desse","déssemos","dessem"],
+    "futureSubjunctive": ["der","der","dermos","derem"]
+  }},
+  {"infinitive": "saber", "translation": "to know", "forms": {
+    "present": ["sei","sabe","sabemos","sabem"],
+    "preterite": ["soube","soube","soubemos","souberam"],
+    "presentSubjunctive": ["saiba","saiba","saibamos","saibam"],
+    "pastSubjunctive": ["soubesse","soubesse","soubéssemos","soubessem"],
+    "futureSubjunctive": ["souber","souber","soubermos","souberem"]
+  }},
+  {"infinitive": "fazer", "translation": "to make / to do", "forms": {
+    "present": ["faço","faz","fazemos","fazem"],
+    "preterite": ["fiz","fez","fizemos","fizeram"],
+    "future": ["farei","fará","faremos","farão"],
+    "conditional": ["faria","faria","faríamos","fariam"],
+    "presentSubjunctive": ["faça","faça","façamos","façam"],
+    "pastSubjunctive": ["fizesse","fizesse","fizéssemos","fizessem"],
+    "futureSubjunctive": ["fizer","fizer","fizermos","fizerem"]
+  }},
+  {"infinitive": "dizer", "translation": "to say / to tell", "forms": {
+    "present": ["digo","diz","dizemos","dizem"],
+    "preterite": ["disse","disse","dissemos","disseram"],
+    "future": ["direi","dirá","diremos","dirão"],
+    "conditional": ["diria","diria","diríamos","diriam"],
+    "pastSubjunctive": ["dissesse","dissesse","disséssemos","dissessem"]
+  }},
+  {"infinitive": "trazer", "translation": "to bring", "forms": {
+    "present": ["trago","traz","trazemos","trazem"],
+    "preterite": ["trouxe","trouxe","trouxemos","trouxeram"],
+    "future": ["trarei","trará","traremos","trarão"],
+    "conditional": ["traria","traria","traríamos","trariam"],
+    "presentSubjunctive": ["traga","traga","tragamos","tragam"],
+    "pastSubjunctive": ["trouxesse","trouxesse","trouxéssemos","trouxessem"],
+    "futureSubjunctive": ["trouxer","trouxer","trouxermos","trouxerem"]
+  }},
+  {"infinitive": "pôr", "translation": "to put / to place", "forms": {
+    "present": ["ponho","põe","pomos","põem"],
+    "preterite": ["pus","pôs","pusemos","puseram"],
+    "pastSubjunctive": ["pusesse","pusesse","puséssemos","pusessem"],
+    "futureSubjunctive": ["puser","puser","pusermos","puserem"]
+  }},
+  {"infinitive": "poder", "translation": "to be able to / can", "forms": {
+    "present": ["posso","pode","podemos","podem"],
+    "preterite": ["pude","pôde","pudemos","puderam"]
+  }},
+  {"infinitive": "querer", "translation": "to want", "forms": {
+    "present": ["quero","quer","queremos","querem"],
+    "preterite": ["quis","quis","quisemos","quiseram"]
+  }},
+  {"infinitive": "ler", "translation": "to read", "forms": {
+    "present": ["leio","lê","lemos","leem"],
+    "preterite": ["li","leu","lemos","leram"]
+  }},
+  {"infinitive": "sair", "translation": "to leave / to go out", "forms": {
+    "present": ["saio","sai","saímos","saem"],
+    "preterite": ["saí","saiu","saímos","saíram"]
+  }},
+  {"infinitive": "caber", "translation": "to fit", "forms": {
+    "present": ["caibo","cabe","cabemos","cabem"],
+    "preterite": ["coube","coube","coubemos","couberam"]
+  }},
+  {"infinitive": "valer", "translation": "to be worth", "forms": {
+    "present": ["valho","vale","valemos","valem"],
+    "preterite": ["vali","valeu","valemos","valeram"]
+  }},
+  {"infinitive": "haver", "translation": "to have / to exist (impersonal)", "impersonal": true, "forms": {
+    "present": "há", "preterite": "houve", "imperfect": "havia", "future": "haverá",
+    "note": "Used almost only in the impersonal 3rd-person singular (há = there is, houve = there was, havia = there was/used to be, haverá = there will be)."
+  }},
+  {"infinitive": "perder", "translation": "to lose", "forms": {"present": ["perco","perde","perdemos","perdem"]}},
+  {"infinitive": "pedir", "translation": "to ask for", "forms": {"present": ["peço","pede","pedimos","pedem"]}},
+  {"infinitive": "ouvir", "translation": "to hear", "forms": {
+    "present": ["ouço","ouve","ouvimos","ouvem"],
+    "preterite": ["ouvi","ouviu","ouvimos","ouviram"]
+  }},
+  {"infinitive": "seguir", "translation": "to follow", "forms": {"present": ["sigo","segue","seguimos","seguem"]}},
+  {"infinitive": "subir", "translation": "to go up / to climb", "forms": {"present": ["subo","sobe","subimos","sobem"]}},
+  {"infinitive": "medir", "translation": "to measure", "forms": {"present": ["meço","mede","medimos","medem"], "derivedFromGeneralRule": "only eu is irregular (c-insertion); nós/eles follow the regular -ir present pattern"}},
+  {"infinitive": "cair", "translation": "to fall", "forms": {"present": ["caio","cai","caímos","caem"], "derivedFromGeneralRule": "only eu is irregular; nós/eles follow the regular -ir present pattern, same pattern as sair"}},
+  {"infinitive": "rir", "translation": "to laugh", "forms": {"present": ["rio","ri","rimos","riem"], "derivedFromGeneralRule": "standard -ir stem-change pattern noted alongside sair/cair in the source file"}},
+  {"infinitive": "sentir", "translation": "to feel", "forms": {"present": ["sinto","sente","sentimos","sentem"], "derivedFromGeneralRule": "standard e→i stem-change -ir verb grouped with subir/medir in the source file"}}
+ ],
+ "derivationNote": "Entries with 'derivedFromGeneralRule' had only some forms spelled out in the source files; the remaining forms were filled in using the regular -ir present-tense ending rule also documented in these files, applied to the irregular stem the source gave. All other forms above are exactly as given in the source files."
+}
