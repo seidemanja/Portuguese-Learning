@@ -23,6 +23,17 @@ vocab/conjugation files, and (as they're added) the app's functional specs.
   just one-off requests) gets appended to SPECS.md under "Additional
   specs", dated, in the same turn — don't let it live only in chat history.
 
+## Hard rule: db query limits
+
+Any `State.db.collection(<name>).limit(N).get()` call in `index.html` must
+have `N` ≤ 1000 — the artifact platform enforces this cap, and exceeding
+it has broken the app's entire startup load twice (see SPECS.md,
+2026-12-05, "Standing rule: never call `.limit()` above 1000 on `db`
+collection queries," for the full incident and why this is especially easy
+to miss). Before publishing any change that touches a `.limit(` call or
+adds a new bulk `.get()` load, grep the whole file for `\.limit\(` and
+confirm every match is ≤ 1000.
+
 ## Parsed data
 
 `data/vocab.json` and `data/conjugations.json` are the parsed, structured

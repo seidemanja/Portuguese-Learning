@@ -339,3 +339,403 @@ user having to manage an API key or a server:
   packet on every turn, so chat replies are slower and use more usage per
   message than a quiz answer — acceptable per the user, flag if it feels
   too slow.
+
+### 2026-12-05 — Fotos/OCR tab, Feedback tab split out, highlight-to-save-vocab
+
+- New top-level **"Fotos"** tab (superseded same day — see the "Livros"
+  entry below, which replaced it with a book-oriented version): lets the
+  user photograph or upload an image of Portuguese text and have it
+  transcribed automatically. Mobile gets a "Tirar foto" button
+  (`<input type="file" capture="environment">`, opens the camera
+  directly); desktop gets a "Escolher arquivo" file picker. Transcription
+  uses the `sample` capability's `images` option (declared via
+  `declare_capabilities`, checked with `sample.limits()` before use) —
+  the image `File` is passed directly as a `Blob`, no base64 needed.
+
+- The in-app "Pedidos de alteração" feedback log moved out of the
+  Assistente tab into its own standalone top-level **"Feedback"** tab
+  (same `appFeedback` collection, same dumb-saved-list behavior — nothing
+  reads or acts on it automatically). Added inline **edit** capability
+  (previously delete-only): clicking "Editar" turns that row into a
+  textarea with Salvar/Cancelar, persisted back to the same doc id.
+
+- Vocab setup: the **Direção** (PT→EN / EN→PT / Misto) selector was
+  promoted out of the collapsed "Personalizar" panel to always-visible,
+  directly under the quiz presets — the user considers it a core,
+  frequently-used control, not an advanced option. Fixed a latent bug
+  found while doing this: the one-click preset buttons (Errados/Novos/
+  Favoritos/Misturado) previously ignored this selector and always
+  started in `mixed` direction regardless of what was selected;
+  `startVocabPreset()` now reads the currently-active Direção button.
+
+- **Highlight-to-save-vocab**, in two places, both sharing one
+  `saveHighlightToVocab(text, sentence, knownEn)` helper:
+  - In the news reader's highlight-to-translate popup: a "Salvar no
+    vocabulário" button now appears alongside the translation.
+  - In the vocab quiz/study-mode example-sentence box (`.example-box`):
+    highlighting any word there (no extra click, same mechanism as news)
+    now offers "Salvar '<term>' no vocabulário?" instead of a translation,
+    since the box already shows the sentence's English translation.
+  - The helper resolves the highlighted text to its dictionary **base
+    form** via `sample.json` (infinitive for a conjugated verb; unchanged
+    if already a base form/noun/expression), checks `vocabByPt()` against
+    that base form (checked both before and after resolution) to avoid
+    duplicates, and only then saves a new entry to `State.vocabUser` /
+    the `userVocab` collection. Declining to save because the word is
+    already present is reported back to the user, not silently ignored.
+  - `checkSelectionAndTranslate()` was generalized to recognize either
+    `.article-body` (→ translate flow) or `.example-box` (→ save-only
+    flow) as a valid highlight container; the example box's exact
+    sentence is stashed in a `data-ex-pt` attribute when rendered, so the
+    save flow doesn't have to (mis-)reconstruct it from the box's full
+    text content (which also contains the "Raiz latina" label/root text).
+
+- Fixed the news/vocab highlight popup extending off-screen on mobile
+  with no way to reach the cut-off part (reported bug). Added a
+  `positionPopupNear(popup, rect)` helper, called after the popup's
+  content is set (so its real height is known), that clamps the popup
+  horizontally and vertically within the viewport — flipping above the
+  selection when there isn't room below — instead of the previous
+  unconditional `rect.bottom + 6`/`rect.left` placement. Paired with a
+  CSS `max-height: min(60vh, 320px); overflow-y: auto` cap added earlier
+  so an unusually long popup scrolls internally rather than growing
+  past either fix.
+
+- Investigated the reported "vocab feedback takes over 1 second" item:
+  an exact-spelling match is already instant (graded locally, no network
+  round-trip, fire-and-forget persistence). The remaining ~1s only occurs
+  when the answer needs AI grading (not an exact match) — that delay is
+  the grading call itself, already on the fastest `modelTier:'quick'`;
+  shrinking it further would mean weakening the strict-spelling grading
+  rule above, which the user asked for explicitly. No further change
+  made; flagged to the user as a tradeoff rather than a bug to fix.
+
+### 2026-12-05 — "Livros" tab: multi-photo book capture with page sequencing
+
+Replaced the same-day "Fotos" tab above — the user's actual need is
+photographing physical book pages (one chapter at a time, across many
+sessions) and having the app assemble them, in the right order, into one
+continuous document per book, not one-off news-style articles.
+
+- New top-level **"Livros"** tab, with its own subtabs "Meus livros"
+  (list of saved books; tap one to read it) and "Adicionar páginas"
+  (capture/upload flow). Replaces the "Fotos" tab entirely — the
+  Notícias tab no longer has a photo-upload path.
+- Data model: two collections, `books` (`{id, title, createdAt,
+  updatedAt}`) and `bookPages` (`{id, bookId, pageNumber, order,
+  text, addedAt}`), loaded in full client-side at startup like every
+  other collection in this app (see the standing db-query rule just
+  below). `order` is the single source of truth for a book's reading
+  sequence; `pageNumber` is the page number printed on the physical page
+  (as OCR-detected, editable), kept separately for display/sequencing
+  logic but not itself the sort key.
+- Capture: "Tirar foto" opens the camera one photo at a time (standard
+  mobile behavior — a camera capture input can't multi-select); "Escolher
+  arquivos" is a `<input type="file" multiple>` picker for selecting
+  several page photos from the device at once. Either way, each photo
+  goes through OCR via `sample.json` (not plain `sample`, since this call
+  needs structured output): `{"pageNumber": integer or null, "text":
+  "..."}`, prompted to only report a page number if clearly legible
+  (never guess one).
+- Auto-sequencing: each newly-OCR'd page is inserted into the in-memory
+  staging list at the position its detected `pageNumber` implies relative
+  to the other staged pages (first staged page with a higher number);
+  a page with no detected number goes to the end. This only decides where
+  *new* arrivals land — it never re-sorts pages the user has since moved,
+  so manual fixes stick.
+- Manual reorder: per the user's explicit request ("give me the option to
+  edit the order in case u make a mistake"), each staged page has ▲/▼
+  buttons to move it, an editable page-number field, an "Editar" button
+  for the extracted text (OCR misreads happen), and a remove (✕) button —
+  all before anything is written to the db. Nothing is persisted until
+  "Salvar no livro" is pressed.
+- Adding more pages to an existing book later (the user's explicit "I'm
+  going to do 1 chapter at a time" workflow): the upload flow's book
+  picker lists existing books alongside "+ Novo livro"; on save, the
+  newly staged pages are merged into that book's existing pages using the
+  same page-number insertion logic (`mergeBookPages()`), then the whole
+  merged list is renumbered 0..n-1 into `order` and every page doc in the
+  merged list is rewritten. This is simpler and safer than a partial
+  update, and is cheap enough at the scale of one person's book chapters.
+- Reading a book reuses the existing highlight-to-translate /
+  highlight-to-save-vocab pipeline for free: the book's full text (pages
+  joined in `order`) is rendered into a `.article-body` container, the
+  same class the Notícias article view uses, so no separate selection
+  handling was needed.
+
+### 2026-12-05 — Standing rule: never call `.limit()` above 1000 on `db` collection queries
+
+**Root cause of two separate "Não foi possível carregar seu progresso
+salvo agora" outages this project has hit:** a `State.db.collection(...).
+limit(N).get()` call in the startup `Promise.all` (in `loadAllProgress`)
+with `N` over the platform's enforced per-query cap. The cap is **1000**
+documents per query — confirmed both by the `db_query` MCP tool's own
+parameter description ("Documents per page, 1 to 1000") and by
+reproducing the bug directly: raising `bookPages`'s limit to 2000 made
+the in-page call reject, which failed the whole `Promise.all` (every
+other collection's data — vocab progress, saved articles, everything —
+silently failed to load too) and surfaced this exact banner. Dropping it
+back to 1000 fixed it immediately.
+
+**The rule, going forward, with no exceptions:** every
+`State.db.collection(<name>).limit(N).get()` call anywhere in this app's
+code — present and future — **must have `N` ≤ 1000**. Before adding any
+new collection to the startup bulk-load (`loadAllProgress`'s
+`Promise.all`), or any other bulk `.get()` call:
+1. Set its `limit()` to 1000 by default, same as every existing one
+   (`progressVocab`, `userVocab`, `vocabExamples`, `bookPages`, etc.) —
+   never reach for a bigger number "to be safe."
+2. Because **all** collections are fetched together in one
+   `Promise.all` at startup, **one** query exceeding the cap fails
+   **every** collection's load, not just its own — so this mistake is
+   disproportionately disruptive and easy to miss in review (the broken
+   query looks fine in isolation; only the combined failure is visible,
+   as a generic banner with no collection name in it).
+3. If a single collection could plausibly need to hold more than 1000
+   personal-use records (unlikely for this app's scale, but possible for
+   `bookPages` if the user photographs a very long book), that is a sign
+   it needs real pagination (`cursor`-based paging, as `db_query`
+   supports) rather than a one-shot bulk load — raising the limit number
+   is never the fix.
+4. After adding or editing any `.limit(` call, grep the whole file for
+   `\.limit\(` and manually confirm every match is ≤ 1000 before
+   publishing — do not rely on only checking the one line just edited,
+   since this bug class is invisible until the whole startup load is
+   exercised live in the published app.
+
+### 2026-12-05 — Book reader: PT/EN parallel text, synced highlighting, book-tagged vocab
+
+The user is photographing pages of a physical Portuguese book ("Um Gato
+de Rua Chamado Bob") into the Livros tab (see the entry above), and also
+owns the English edition as an EPUB, and wants to study from both at
+once: a highlighted Portuguese phrase should show the *actual* English
+wording from that edition rather than a fresh AI translation, viewable
+side-by-side or stacked with the English kept in sync, and terms saved
+from the book tracked separately so they can be studied/filtered as
+"vocab learned from this book."
+
+**Copyright boundary (standing rule, not just for this book):** Claude
+will not read a user's e-book file (EPUB, PDF, etc.) and extract/copy
+substantial passages (e.g. a whole chapter) into the app's storage, even
+for a book the user legitimately owns, even for personal study use, and
+even at the user's explicit request. That would mean Claude itself
+reproducing a continuous section of a commercially published creative
+work. This is a hard line, not a per-book judgment call — treat it the
+same way for any future book.
+- The resolution, mirroring the **existing** pattern already in this
+  project for news articles (user pastes text they copied themselves;
+  Claude builds the paste box and never rewrites or copies the content
+  in on its own): each book in Livros has its own "Texto em inglês
+  (colado por você)" box. The user pastes in English text themselves,
+  from their own copy, however they choose to get it out (their e-reader
+  app, a text editor, etc.) — Claude does not open or read the source
+  file to do this for them. Stored verbatim in `books/{id}.enText`
+  (plain string field on the book doc, not a separate collection — there
+  is no reliable way to align e-book text to the physical book's printed
+  page numbers, so it is matched by AI content-lookup at highlight time,
+  not by page).
+- Default highlight behavior on a book's Portuguese text: if the book
+  has `enText` saved, `sample.json` is asked to locate (not translate)
+  the exact corresponding passage, copied character-for-character from
+  that saved text — explicitly instructed not to paraphrase — so Claude
+  is locating within text the user already supplied, not authoring a new
+  translation each time. Falls back to a plain AI translation (same call
+  as the news reader) only when the book has no `enText` yet, or no
+  match is found.
+- Three reader view modes on a book's detail page — **Português**
+  (default; translate-or-lookup popup, same mechanism as Notícias),
+  **Lado a lado** (PT left / EN right), **Empilhado** (PT top / EN
+  bottom). In the two dual views, locating the matching English passage
+  also wraps it in `<mark>` inside the English panel and scrolls it into
+  view, so the two languages stay visibly in sync as the user highlights.
+  Marking uses `background:var(--ink); color:var(--bg)` (inverted tone,
+  not a color) per the project's grayscale-only design rule.
+- Highlight-to-save-vocab from a book (same underlying
+  `saveHighlightToVocab()` helper used by Notícias and the vocab example
+  box) now accepts an `extra` fields object; a save from inside a book
+  tags the new vocab item with `bookId`/`bookTitle`. These tagged items
+  show up in two places: a "Vocabulário deste livro" list on the book's
+  own Livros page (live-updated on save), and a new **Livro** filter
+  (alongside the existing status filter) on the Progresso vocab list, so
+  the user can isolate exactly what they've learned from one book.
+- Detection order in `checkSelectionAndTranslate()`: a book's Portuguese
+  panel (`.book-pt-body`) is checked *before* the generic `.article-body`
+  match, even though it also carries the `article-body` class (for
+  shared styling) — otherwise it would be caught by the news-article
+  branch instead of the book-specific one. The English panel
+  (`.book-en-body`) deliberately does **not** carry `article-body`, so
+  highlighting it never triggers any translate/save flow — only the
+  Portuguese side drives highlighting, per the user's request.
+
+### 2026-12-05 — Book reader refinements (follow-up same day)
+
+- **"Texto em inglês" box is append-only, not edit-in-place.** Earlier
+  design pre-filled the textarea with the book's full saved `enText` and
+  overwrote it wholesale on save; the user found this confusing (pasted
+  text stayed visible after saving, when it should read as "already
+  done"). Changed to: the textarea always starts empty (shows a status
+  line with the currently-saved character count instead of the text
+  itself), each save appends the textarea's trimmed content to the
+  existing `enText` (joined with a blank line) rather than replacing it,
+  and the textarea is cleared after a successful save. Matches the
+  user's chapter-at-a-time workflow — each visit, paste just the new
+  chapter, save, done.
+- **Bug fixed: the EN-text save button could fail completely silently.**
+  The original handler fired `State.db...set(...).catch(()=>{})` without
+  `await` and with no try/catch around the whole handler; a database
+  rejection (sync or async) aborted the function before reaching the
+  success banner, so the user saw literally nothing happen, and the
+  banner that *did* show was unconditional so it would have lied about
+  success even if it had been reached. Confirmed via `db_query` that the
+  book doc's `updatedAt`/`enText` genuinely never changed — not just a
+  missed-the-banner UX issue. Fixed by awaiting the write inside a real
+  try/catch spanning the whole handler, always surfacing either a
+  success message (with character count) or the actual error text,
+  disabling the button mid-save. Generalize this pattern if another
+  silent-failure report comes in elsewhere: fire-and-forget persistence
+  (used throughout this app for responsiveness) must never be the thing
+  standing between an action and the user's only feedback about whether
+  it worked — wrap the save itself in try/catch and show the result,
+  even when the surrounding UI update stays optimistic.
+- **Superseded same day:** dual views briefly stopped showing the
+  translation popup at all (save-button-only), then the user reversed
+  that — all three view modes (Português, Lado a lado, Empilhado) now
+  show the same popup with the looked-up/translated text, uniformly.
+  What stuck from that detour: the popup no longer restates the
+  highlighted Portuguese text itself (just the English content + Salvar
+  button — the user found repeating what they'd just highlighted
+  pointless), it's positioned flush to the **left margin** of the
+  viewport (`positionPopupInLeftMargin()`) instead of right over the
+  selection (which `positionPopupNear()` was doing, overlapping the text
+  in the wide book columns), and it uses a dedicated `.popup-light`
+  style (white background, black text) instead of the app's normal
+  dark popup — scoped to book highlights only via a CSS class added/
+  removed per popup type, so the news/vocab-example popups are
+  unaffected. `highlightInEnPanel()`'s sync-highlight in the dual views
+  is unaffected by any of this — it was never tied to which popup style
+  showed.
+- **English-panel highlight now targets the precise highlighted words,
+  not the whole sentence.** The lookup prompt (now factored into
+  `lookupEnglishMatch()`, shared by both the single and dual-view paths)
+  was changed from "find the corresponding English sentence or passage"
+  to explicitly ask for the shortest matching span corresponding to just
+  what was highlighted — reported bug: highlighting one Portuguese word
+  was marking an entire English sentence.
+- **One-time, explicitly scoped exception to the PERMANENT "no accent
+  hues" design rule:** the English-panel sync-highlight `<mark>` uses a
+  soft, low-contrast yellow background (`#f5e8a6`) with explicit black
+  text (`color:#000`), replacing an earlier grayscale (inverted ink/bg)
+  version. The user was told this conflicts with the PERMANENT rule
+  before it was made, and explicitly approved it as a one-time exception
+  for this specific element ("i give you permission to make this one
+  exception to the accent hues/color scheme. but otherwise keep that
+  rule," 2026-12-05) — the PERMANENT rule itself is unchanged and still
+  applies everywhere else in the app; do not read this as license to
+  introduce color elsewhere without the same explicit, per-instance ask.
+- **Further book-reader refinements (same day, 2026-12-05):**
+  - The left-margin popup (`positionPopupInLeftMargin()`) is now
+    anchored to the actual left edge of the Portuguese text column
+    (`#book-pt-panel`'s own bounding rect), not a fixed viewport offset
+    — it sits flush against the real content border instead of leaving
+    dead whitespace, while still clamping to the viewport edge as a
+    fallback.
+  - PT and EN text are now rendered as one `<p class="book-para"
+    data-text="...">` element per paragraph (split on blank lines) in
+    both panels (`paragraphsHtml()` / rewritten `renderBookReaderBody()`),
+    instead of one flat text blob — needed so a specific paragraph can be
+    found and measured. In "Lado a lado" (side-by-side) mode, each panel
+    scrolls independently (`max-height:70vh; overflow-y:auto`), and
+    highlighting a Portuguese paragraph scrolls the English panel so the
+    matched English paragraph's top aligns with the highlighted
+    Portuguese paragraph's top (`highlightInEnPanel()`'s
+    `panel.scrollTop +=` adjustment).
+  - The popup's translation is now **always freshly LLM-generated**
+    ("make sure that popup translation is llm generated not the version
+    of translation in english that i pasted in") — `handleBookHighlight()`
+    runs the AI translation call and the pasted-text lookup
+    (`lookupEnglishMatch()`) in parallel; the AI translation is shown in
+    the popup, the lookup result is used only to drive the English-panel
+    highlight, never shown in the popup itself.
+  - Saving a book highlight to vocab now stores **both** translations as
+    separate fields — `llmTranslation` (the AI-generated one shown in the
+    popup) and `bookTranslation` (the pasted-English-text lookup match,
+    may be empty if no match was found) — per: "store both the LLM
+    generated translation as well as the corresponding english
+    transaliton from the text i pasted in. both versions of translated
+    text stored." `renderBookVocabList()` displays both, labeled "IA:"
+    and "livro:", when present; falls back to the old single `en` field
+    for entries saved before this change.
+  - Second explicit, scoped exception to the PERMANENT "no accent hues"
+    rule is **not** actually needed here — the "Salvar no vocabulário"
+    button in `.popup-light` was changed to black text on light grey
+    (`#eee`/`#000`), which the user explicitly asked for and approved
+    ("the button that says 'Salvar no vocabulario' should be black text
+    with a very light grey background. i give you permission to make
+    that styling change but keep the overall rule about style you
+    already had otherwise," 2026-12-05) — grey is within the grayscale
+    rule already, so this is a style tweak, not a rule exception.
+- **Book reader, third round of refinements (same day, 2026-12-05):**
+  - Root cause found and fixed for "the English text looks cut off": the
+    English panel had a fixed internal scrollbox (max-height + overflow),
+    much shorter than a long, naturally-flowing Portuguese column (many
+    OCR'd pages) — so the box simply ran out of its own height as the page
+    scrolled, even though the full saved English text was intact in the
+    database. Fix: neither panel scrolls internally anymore; both flow
+    naturally with the page. In side-by-side view, alignment with a
+    Portuguese highlight is done by nudging the English panel's own
+    `margin-top` (not `scrollTop`) so the matched paragraph's top lines up
+    with the highlighted paragraph's top — "only one side should need to
+    move to stay aligned with the other and the english version can be the
+    moveable one."
+  - The app's main content width was widened (880px → 1100px) for more
+    comfortable side-by-side reading, per "the view panes... got very
+    narrow. i want them to be wider."
+  - The solo "Português" view's text column (previously full card width) is
+    now capped at 600px and centered — "a little bit wider than" one
+    side-by-side column's width, not the full width — with the hint line
+    above it constrained/centered to match, so they read as one visual
+    block. Side-by-side view's width/layout is explicitly unchanged per
+    "side by side view looks great. dont change that right now at all."
+  - **Vocab-save rule (applies to news highlights too, not just book
+    highlights — one shared function):** a highlighted **single word** that
+    is a conjugated verb is saved as its infinitive; a single non-verb word,
+    or **any multi-word phrase** (even one containing a verb), is always
+    saved exactly as written, never reduced to just one verb inside it. Per:
+    "save the infinitive of the verb if i highlighted a single word and its
+    a verb. otherwise save the exact form of the text as written. implement
+    the same thing on the noticias tab as well."
+  - **"Empilhado" (stacked) view mode removed entirely** — "get rid of
+    empilhado view tab entirely i dont like it." Only "Português" and "Lado
+    a lado" remained until the next item added a third.
+  - **Added a text-size control**: one number input (1–100%, default 100)
+    next to the view-mode toggle, scaling both reading panes' font size
+    together (persisted in the browser's local storage, not the database —
+    it's a personal display preference, not study data).
+  - **English panel's sync-highlight now clears when the Portuguese
+    selection is cleared**, instead of staying lit indefinitely — "when i
+    unhighlight the portuguese text, the corresponding text in english
+    should also unhighlight."
+  - **Popup positioning now differs by view mode, intentionally:** in solo
+    "Português" view, the popup's top levels with the first line of the
+    highlighted text (a margin-note look), per "align the popup translation
+    text so the first line of text in the popup aligns to the first line of
+    highlighted portuguese text... fixed to that alignment and not move
+    down with me as i scroll" (it's `position:fixed` with no scroll
+    listener, so this was already structurally true — only the vertical
+    anchor point changed). Side-by-side/live-translate view keeps the
+    popup's top a little below the bottom of the highlight instead (the
+    fix from the round before this one, to avoid overlapping the text) —
+    these are deliberately different behaviors per mode, not one replacing
+    the other.
+  - **New third view mode, "Tradução ao vivo"** (live translation): same
+    side-by-side layout as "Lado a lado," but the right panel starts blank
+    instead of showing pasted/saved English text. Highlighting Portuguese
+    text replaces the right panel's content with that highlight's fresh
+    LLM translation and its own "Salvar no vocabulário" button (styled to
+    match the popup's grey button) — no saved English text or popup
+    involved at all. The panel's `margin-top` is set fresh from zero each
+    time (its content is fully replaced per highlight, unlike the
+    side-by-side panel's persistent full text) so its top lines up with the
+    highlighted paragraph's top, the same alignment idea as side-by-side.
+    Deselecting resets it to a blank placeholder, same as the side-by-side
+    panel's highlight clearing.

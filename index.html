@@ -89,7 +89,7 @@ nav.tabs button{
 }
 nav.tabs button.active{background:var(--surface-2); color:var(--ink);}
 nav.tabs button:hover{color:var(--ink);}
-main{flex:1; max-width:880px; width:100%; margin:0 auto; padding:24px 20px 80px;}
+main{flex:1; max-width:1100px; width:100%; margin:0 auto; padding:24px 20px 80px;}
 .view{display:none;}
 .view.active{display:block;}
 .gutter{padding-left:16px;padding-right:16px;}
@@ -201,6 +201,7 @@ details.customize[open] > summary:before{content:'▾';}
 .item-row .main{flex:1; min-width:0;}
 .item-row .pt{font-weight:600;}
 .item-row .en{font-size:13px; color:var(--ink-dim);}
+.tag-mini{font-size:10px; text-transform:uppercase; letter-spacing:.03em; opacity:.7;}
 .bar-mini{width:70px; height:6px; background:var(--surface-2); border-radius:3px; overflow:hidden; flex:none;}
 .bar-mini > div{height:100%; background:var(--terra);}
 
@@ -210,11 +211,21 @@ details.customize[open] > summary:before{content:'▾';}
   user-select:text; -webkit-user-select:text;
 }
 #translate-popup{
-  position:fixed; z-index:200; background:var(--ink); color:var(--bg); padding:10px 14px; border-radius:10px;
-  max-width:280px; font-size:14px; box-shadow:var(--shadow); display:none;
+  position:fixed; z-index:200; background:var(--ink); color:var(--bg); padding:10px 26px 10px 14px; border-radius:10px;
+  max-width:280px; width:max-content; max-height:min(60vh, 320px); overflow-y:auto; font-size:14px; box-shadow:var(--shadow); display:none;
 }
-#translate-popup .close{float:right; cursor:pointer; opacity:.6; margin-left:8px;}
+#translate-popup .save-vocab{display:block; margin-top:8px; background:var(--bg); color:var(--ink); border:none; border-radius:7px; padding:5px 9px; font-size:12.5px; cursor:pointer;}
+#translate-popup .close{position:absolute; top:8px; right:10px; cursor:pointer; opacity:.6;}
+#translate-popup.popup-light{background:#fff; color:#000; border:1px solid var(--line);}
+#translate-popup.popup-light .save-vocab{display:block; margin-top:8px; background:#eee; color:#000;}
+.save-vocab-light{display:block; margin-top:8px; background:#eee; color:#000; border:none; border-radius:7px; padding:5px 9px; font-size:12.5px; cursor:pointer;}
 .article-list-item{cursor:pointer;}
+.book-en-body{
+  font-family:var(--font-display); font-size:18px; line-height:1.7;
+}
+.book-en-body mark{background:#f5e8a6; color:#000; padding:0 2px; border-radius:3px;}
+.book-para{margin:0 0 1em;}
+.book-para:last-child{margin-bottom:0;}
 .headline{border-bottom:1px solid var(--line); padding:12px 0;}
 .headline:last-child{border-bottom:none;}
 .headline .t{font-weight:700;}
@@ -257,7 +268,9 @@ details.customize[open] > summary:before{content:'▾';}
       <button data-view="vocab">Vocabulário</button>
       <button data-view="sentence">Frases</button>
       <button data-view="news">Notícias</button>
+      <button data-view="books">Livros</button>
       <button data-view="assistant">Assistente</button>
+      <button data-view="feedback">Feedback</button>
       <button data-view="progress">Progresso</button>
     </nav>
   </header>
@@ -290,17 +303,17 @@ details.customize[open] > summary:before{content:'▾';}
           <span class="small muted" id="vocab-study-sub" style="display:block;margin-top:2px;">Revisar palavra por palavra, sem teste</span>
         </button>
         <div class="presets" id="vocab-presets"></div>
+        <div style="margin:14px 0;">
+          <label class="field">Direção</label>
+          <div class="seg" id="vocab-direction">
+            <button data-val="mixed" data-active="1">Misto</button>
+            <button data-val="pt-en">PT → EN</button>
+            <button data-val="en-pt">EN → PT</button>
+          </div>
+        </div>
         <details class="customize">
           <summary>Personalizar</summary>
           <div class="customize-body">
-            <div>
-              <label class="field">Direção</label>
-              <div class="seg" id="vocab-direction">
-                <button data-val="mixed" data-active="1">Misto</button>
-                <button data-val="pt-en">PT → EN</button>
-                <button data-val="en-pt">EN → PT</button>
-              </div>
-            </div>
             <div>
               <label class="field">Mostrar</label>
               <div class="seg" id="vocab-status">
@@ -398,7 +411,42 @@ details.customize[open] > summary:before{content:'▾';}
       </div>
     </section>
 
-    <!-- ===================== PROGRESS ===================== -->
+    <!-- ===================== BOOKS / OCR ===================== -->
+    <section class="view" id="view-books">
+      <h1 class="display" style="font-size:22px;margin:0 0 14px;">Livros</h1>
+      <div class="subtabs">
+        <button data-booksub="read" data-active="1">Meus livros</button>
+        <button data-booksub="upload">Adicionar páginas</button>
+      </div>
+
+      <div id="book-view" style="display:none;"></div>
+
+      <div id="books-list-wrap">
+        <div class="card"><div id="books-list"><p class="empty">Nenhum livro salvo ainda.</p></div></div>
+      </div>
+
+      <div id="books-upload" style="display:none;">
+        <div class="card">
+          <label class="field">Livro
+            <select id="book-target-select" style="margin-top:6px;"></select>
+          </label>
+          <div id="book-new-title-wrap" style="margin-top:10px;">
+            <label class="field">Título do novo livro<input type="text" id="book-new-title" placeholder="ex.: A Street Cat Named Bob"></label>
+          </div>
+          <p class="small muted" style="margin:14px 0 10px;">Fotografe ou envie as páginas do capítulo — na ordem ou fora de ordem, não importa: o número da página impresso em cada foto é detectado automaticamente e usado para organizá-las dentro do livro. Revise a ordem abaixo antes de salvar; depois pode voltar aqui e adicionar o próximo capítulo a qualquer momento.</p>
+          <div class="row" style="gap:10px;flex-wrap:wrap;">
+            <label class="btn primary" for="book-camera-input" style="cursor:pointer;">Tirar foto</label>
+            <input type="file" id="book-camera-input" accept="image/*" capture="environment" style="display:none;">
+            <label class="btn" for="book-file-input" style="cursor:pointer;">Escolher arquivos</label>
+            <input type="file" id="book-file-input" accept="image/*" multiple style="display:none;">
+          </div>
+          <div id="book-upload-status" class="small muted" style="margin-top:12px;"></div>
+          <div id="book-staged-list" style="margin-top:14px;"></div>
+          <button class="btn primary block" id="book-save-pages" style="margin-top:14px;display:none;">Salvar no livro</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== ASSISTANT ===================== -->
     <section class="view" id="view-assistant">
       <h1 class="display" style="font-size:22px;margin:0 0 14px;">Assistente</h1>
@@ -415,16 +463,17 @@ details.customize[open] > summary:before{content:'▾';}
         <span class="spacer"></span>
         <button class="btn ghost small" id="chat-stop" style="display:none;">Parar</button>
       </div>
+    </section>
 
-      <details class="customize" style="margin-top:22px;">
-        <summary>Pedidos de alteração do app</summary>
-        <div class="customize-body">
-          <p class="small muted" style="margin:0;">Isto não vai para o assistente de IA acima — é só uma lista salva de pedidos/ideias para o app, para você escrever aqui e eu (Claude Code) ler e implementar na próxima vez que você estiver no app Claude.</p>
-          <textarea id="feedback-input" rows="2" placeholder="Ex.: Quero que a tela de progresso também mostre um gráfico de..."></textarea>
-          <button class="btn primary" id="feedback-save" style="align-self:flex-start;">Salvar pedido</button>
-          <div id="feedback-list" style="margin-top:6px;"></div>
-        </div>
-      </details>
+    <!-- ===================== FEEDBACK ===================== -->
+    <section class="view" id="view-feedback">
+      <h1 class="display" style="font-size:22px;margin:0 0 14px;">Feedback</h1>
+      <p class="small muted" style="margin:0 0 14px;">Isto não vai para o assistente de IA — é só uma lista salva de pedidos/ideias para o app, para você escrever aqui e eu (Claude Code) ler e implementar na próxima vez que você estiver no app Claude.</p>
+      <div class="card">
+        <textarea id="feedback-input" rows="2" placeholder="Ex.: Quero que a tela de progresso também mostre um gráfico de..."></textarea>
+        <button class="btn primary" id="feedback-save" style="margin-top:10px;">Salvar pedido</button>
+      </div>
+      <div id="feedback-list" style="margin-top:14px;"></div>
     </section>
 
     <section class="view" id="view-progress">
@@ -442,6 +491,9 @@ details.customize[open] > summary:before{content:'▾';}
           <button data-val="new">Novo</button>
           <button data-val="flagged">Marcado</button>
         </div>
+        <label class="field" style="margin-bottom:12px;">Livro
+          <select id="progress-book-filter" style="margin-top:4px;"><option value="all">Todos</option></select>
+        </label>
         <div id="progress-vocab-list"></div>
       </div>
       <div class="card">
@@ -7981,6 +8033,8 @@ const State = {
   vocabExamples: {},     // id -> {pt, en} — cached/persisted example sentence, generated once per word
   vocabExamplePromises: {}, // id -> in-flight Promise, so a word is never generated twice at once
   feedback: [],           // [{id, text, ts}] — app change requests the user jots down for Claude Code to read later
+  books: {},              // id -> {id, title, createdAt, updatedAt}
+  bookPages: {},          // id -> {id, bookId, pageNumber, order, text, addedAt} — order is the book's reading sequence
 };
 
 function allVocab(){ return State.vocabStatic.concat(State.vocabUser); }
@@ -8130,7 +8184,7 @@ async function bootstrapCapabilities(){
 
 async function loadAllProgress(){
   try{
-    const [vq, tq, vrq, uvq, naq, nhq, veq, fq] = await Promise.all([
+    const [vq, tq, vrq, uvq, naq, nhq, veq, fq, bkq, bpq] = await Promise.all([
       State.db.collection('progressVocab').limit(1000).get(),
       State.db.collection('progressTense').limit(200).get(),
       State.db.collection('progressVerb').limit(200).get(),
@@ -8139,6 +8193,8 @@ async function loadAllProgress(){
       State.db.collection('newsHeadlines').limit(200).get(),
       State.db.collection('vocabExamples').limit(1000).get(),
       State.db.collection('appFeedback').limit(200).get(),
+      State.db.collection('books').limit(200).get(),
+      State.db.collection('bookPages').limit(1000).get(),
     ]);
     vq.docs.forEach(d => State.progressVocab[d.id] = d.data());
     tq.docs.forEach(d => State.progressTense[d.id] = d.data());
@@ -8148,6 +8204,8 @@ async function loadAllProgress(){
     nhq.docs.forEach(d => State.newsHeadlines[d.id] = d.data());
     veq.docs.forEach(d => State.vocabExamples[d.id] = d.data());
     State.feedback = fq.docs.map(d => Object.assign({id:d.id}, d.data())).sort((a,b)=> (b.ts||'').localeCompare(a.ts||''));
+    bkq.docs.forEach(d => State.books[d.id] = d.data());
+    bpq.docs.forEach(d => State.bookPages[d.id] = d.data());
   }catch(e){
     console.warn('progress load failed', e);
     showBanner('Não foi possível carregar seu progresso salvo agora. Tente recarregar a página.', true);
@@ -8375,7 +8433,8 @@ function renderStudyCard(){
 document.getElementById('vocab-study-btn').addEventListener('click', startVocabStudy);
 
 function startVocabPreset(key){
-  let pool, direction='mixed';
+  const direction = document.querySelector('#vocab-direction button[data-active="1"]').dataset.val;
+  let pool;
   if(key==='wrong') pool = vocabPoolFor('wrong');
   else if(key==='new') pool = vocabPoolFor('new');
   else if(key==='flagged') pool = vocabPoolFor('flagged');
@@ -8559,10 +8618,10 @@ function fillVocabExampleBox(item, boxId){
   const box = document.getElementById(boxId || 'vocab-example');
   if(!box) return;
   const cached = State.vocabExamples[item.id];
-  if(cached && cached.root !== undefined){ box.innerHTML = renderExampleContent(cached); return; }
+  if(cached && cached.root !== undefined){ box.innerHTML = renderExampleContent(cached); box.dataset.exPt = cached.pt || ''; return; }
   ensureVocabExample(item).then(ex=>{
     if(!box.isConnected) return; // moved on to the next question already
-    if(ex) box.innerHTML = renderExampleContent(ex);
+    if(ex){ box.innerHTML = renderExampleContent(ex); box.dataset.exPt = ex.pt || ''; }
     else box.remove();
   });
 }
@@ -8872,9 +8931,9 @@ function renderSentenceFeedback(){
 /* =====================================================================
    NEWS
 ===================================================================== */
-document.querySelectorAll('.subtabs button').forEach(b=>{
+document.querySelectorAll('#view-news .subtabs button').forEach(b=>{
   b.addEventListener('click', ()=>{
-    document.querySelectorAll('.subtabs button').forEach(x=>x.removeAttribute('data-active'));
+    document.querySelectorAll('#view-news .subtabs button').forEach(x=>x.removeAttribute('data-active'));
     b.setAttribute('data-active','1');
     document.getElementById('news-read').style.display = b.dataset.sub==='read' ? '' : 'none';
     document.getElementById('news-headlines').style.display = b.dataset.sub==='headlines' ? '' : 'none';
@@ -8953,18 +9012,26 @@ function checkSelectionAndTranslate(){
   const sel = window.getSelection();
   const text = sel ? sel.toString().trim() : '';
   const anchorEl = sel && sel.anchorNode ? (sel.anchorNode.nodeType===1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
-  const container = anchorEl ? anchorEl.closest('.article-body') : null;
+  const bookContainer = anchorEl ? anchorEl.closest('.book-pt-body') : null;
+  const articleContainer = !bookContainer && anchorEl ? anchorEl.closest('.article-body') : null;
+  const exampleContainer = !bookContainer && !articleContainer && anchorEl ? anchorEl.closest('.example-box') : null;
+  const container = bookContainer || articleContainer || exampleContainer;
   if(text && container && sel.rangeCount){
     const range = sel.getRangeAt(0);
     const rect = range.getBoundingClientRect();
-    const sentence = nearestSentence(container, range);
+    const sentence = exampleContainer ? (exampleContainer.dataset.exPt || nearestSentence(container, range)) : nearestSentence(container, range);
     const key = text + '␟' + sentence;
     if(key === lastTranslatedKey){ return; } // same selection as last time, already shown
     lastTranslatedKey = key;
-    translateSelection(text, sentence, rect);
+    if(bookContainer && bookReaderMode==='live') handleLiveTranslateHighlight(text, sentence, bookContainer.dataset.bookId, anchorEl.closest('.book-para'));
+    else if(bookContainer) handleBookHighlight(text, sentence, rect, bookContainer.dataset.bookId, anchorEl.closest('.book-para'));
+    else if(articleContainer) translateSelection(text, sentence, rect);
+    else offerSaveTerm(text, sentence, rect);
   } else {
     document.getElementById('translate-popup').style.display = 'none';
     lastTranslatedKey = null;
+    clearEnPanelHighlight();
+    clearLivePanel();
   }
 }
 function onPossibleSelectionEnd(e){
@@ -8991,12 +9058,51 @@ function nearestSentence(container, range){
   if(end<0) end = full.length;
   return full.slice(start, end+1).trim();
 }
+// Keeps the popup fully inside the viewport — it was previously placed straight
+// below the selection with no bounds check, so on a tall popup near the bottom
+// of a phone screen it could render partly or fully off-screen and unreachable.
+function positionPopupNear(popup, rect){
+  const margin = 8;
+  const pw = popup.offsetWidth, ph = popup.offsetHeight;
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - pw - margin));
+  let top = rect.bottom + 6;
+  if(top + ph > window.innerHeight - margin){
+    const above = rect.top - ph - 6;
+    top = above >= margin ? above : margin;
+  }
+  popup.style.left = left + 'px';
+  popup.style.top = top + 'px';
+}
+// Keeps a book-reading popup flush to the left edge of the viewport instead
+// of over the highlighted text (the PT/EN columns can be wide, so a near-
+// selection popup like positionPopupNear's tends to sit right on top of the
+// text just highlighted). In the solo "Português" view the popup's first
+// line is leveled with the first line of the highlight (a margin-note look);
+// in side-by-side/live-translate view its top instead sits a little below
+// the bottom of the highlight, so it never overlaps it vertically. Either
+// way, position:fixed plus no scroll-triggered repositioning means it stays
+// put at that spot as the page scrolls, until the next highlight.
+function positionPopupInLeftMargin(popup, rect){
+  const margin = 8;
+  const ph = popup.offsetHeight, pw = popup.offsetWidth;
+  let top = bookReaderMode === 'pt' ? rect.top : rect.bottom + 6;
+  if(top + ph > window.innerHeight - margin) top = Math.max(margin, window.innerHeight - ph - margin);
+  const contentEl = document.getElementById('book-pt-panel');
+  const contentLeft = contentEl ? contentEl.getBoundingClientRect().left : margin + pw + margin;
+  const left = Math.max(margin, contentLeft - pw - margin);
+  popup.style.left = left + 'px';
+  popup.style.top = top + 'px';
+}
 async function translateSelection(text, sentence, rect){
   const popup = document.getElementById('translate-popup');
+  popup.classList.remove('popup-light');
   if(translateAbort) translateAbort.abort();
-  popup.style.left = Math.max(8, rect.left) + 'px'; popup.style.top = (rect.bottom+6)+'px';
   popup.innerHTML = '<span class="thinking">Traduzindo…</span>'; popup.style.display='block';
-  if(!State.sample){ popup.innerHTML = 'Tradução por IA indisponível agora. <span class="close">✕</span>'; wirePopupClose(); return; }
+  positionPopupNear(popup, rect);
+  if(!State.sample){
+    popup.innerHTML = 'Tradução por IA indisponível agora. <span class="close">✕</span>';
+    positionPopupNear(popup, rect); wirePopupClose(); return;
+  }
   const ctl = new AbortController(); translateAbort = ctl;
   try{
     const res = await State.sample(
@@ -9005,12 +9111,278 @@ async function translateSelection(text, sentence, rect){
       `Give ONLY the translation, concise; add a short regional/idiomatic note in parentheses only if genuinely needed.`,
       {modelTier:'quick', signal: ctl.signal}
     );
-    popup.innerHTML = `<b>${escapeHtml(text)}</b><br>${escapeHtml(res.text)} <span class="close">✕</span>`;
+    popup.innerHTML = `<b>${escapeHtml(text)}</b><br>${escapeHtml(res.text)}`+
+      `<button class="save-vocab" data-term-save>Salvar no vocabulário</button><span class="close">✕</span>`;
+    positionPopupNear(popup, rect);
+    const saveBtn = popup.querySelector('[data-term-save]');
+    if(saveBtn) saveBtn.addEventListener('click', async ()=>{
+      saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
+      const r = await saveHighlightToVocab(text, sentence, res.text);
+      saveBtn.textContent = r.msg;
+      positionPopupNear(popup, rect);
+    });
   }catch(e){
     if(e.code==='cancelled') return;
     popup.innerHTML = `Não foi possível traduzir agora. <span class="close">✕</span>`;
+    positionPopupNear(popup, rect);
   }
   wirePopupClose();
+}
+// Shown when text is highlighted inside a vocab example-sentence box: offers to
+// save that term to the vocab list rather than translating it (the translation
+// of the whole example sentence is already shown right there).
+async function offerSaveTerm(text, sentence, rect){
+  const popup = document.getElementById('translate-popup');
+  popup.classList.remove('popup-light');
+  if(translateAbort) translateAbort.abort();
+  popup.innerHTML = `Salvar "${escapeHtml(text)}" no vocabulário?`+
+    `<button class="save-vocab" data-term-save>Salvar</button><span class="close">✕</span>`;
+  popup.style.display = 'block';
+  positionPopupNear(popup, rect);
+  wirePopupClose();
+  const saveBtn = popup.querySelector('[data-term-save]');
+  if(saveBtn) saveBtn.addEventListener('click', async ()=>{
+    saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
+    const r = await saveHighlightToVocab(text, sentence);
+    saveBtn.textContent = r.msg;
+    positionPopupNear(popup, rect);
+  });
+}
+// Shown when text is highlighted inside a book's Portuguese reading panel.
+// If the book has English text saved (user-pasted, e.g. from their own e-book),
+// looks up the corresponding passage there instead of generating a fresh AI
+// translation — and in side-by-side view, highlights that passage in
+// the English panel too. Falls back to a plain AI translation (same as the
+// news reader) only when no English text is saved yet, or no match is found.
+// Looks up the precise English wording — ideally just the word(s) actually
+// highlighted, not the whole sentence — corresponding to a highlighted
+// Portuguese phrase, within a book's saved English text. Returns '' if no
+// English text is saved, nothing is found, or the request errors; rethrows
+// on cancellation so callers can tell that apart from "not found".
+async function lookupEnglishMatch(book, text, sentence, signal){
+  if(!book || !(book.enText||'').trim() || !State.sample) return '';
+  try{
+    const res = await State.sample.json(
+      `Here is a passage of English text, from the English edition of the same book as the Portuguese text below `+
+      `(truncated to the first 12000 characters if longer): """${book.enText.slice(0,12000)}"""\n\n`+
+      `A learner reading the Portuguese edition highlighted ONLY this Portuguese word/phrase: "${text}" — not the `+
+      `whole sentence — inside this Portuguese sentence for context: "${sentence}". `+
+      `Find the SHORTEST, most precise English word or phrase in the passage above that corresponds specifically `+
+      `to "${text}" itself (not the whole English sentence containing it) — normally just one word or a couple of `+
+      `words, matching the scope of what was highlighted. `+
+      `Reply with ONLY JSON: {"found": boolean, "match": "the minimal corresponding English text, copied `+
+      `character-for-character from the passage above — never paraphrase, translate yourself, expand it to a full `+
+      `sentence, or alter it; empty string if not found"}`,
+      {modelTier:'quick', signal}
+    );
+    return (res && res.found && res.match) ? res.match : '';
+  }catch(e){
+    if(e && e.code==='cancelled') throw e;
+    return '';
+  }
+}
+// The popup always shows a freshly AI-generated translation (explicit user
+// requirement — never the user's pasted English text, even when one is
+// saved). Separately, lookupEnglishMatch() finds the corresponding passage
+// in that pasted text, purely to highlight it in the English panel (when one
+// is visible) — the two are independent results, both are stored when the
+// term is saved to vocab, and neither depends on the other succeeding.
+async function handleBookHighlight(text, sentence, rect, bookId, ptParaEl){
+  const popup = document.getElementById('translate-popup');
+  if(translateAbort) translateAbort.abort();
+  const book = State.books[bookId];
+  const bookTitle = book ? book.title : '';
+  const ctl = new AbortController(); translateAbort = ctl;
+
+  popup.classList.add('popup-light');
+  popup.innerHTML = '<span class="thinking">Traduzindo…</span>'; popup.style.display='block';
+  positionPopupInLeftMargin(popup, rect);
+  if(!State.sample){
+    popup.innerHTML = 'Tradução por IA indisponível agora. <span class="close">✕</span>';
+    positionPopupInLeftMargin(popup, rect); wirePopupClose(); return;
+  }
+  let translation = '', bookMatch = '';
+  try{
+    const [translateRes, matchRes] = await Promise.all([
+      State.sample(
+        `Translate this Portuguese (Rio Grande do Sul / gaúcho dialect) text to English for a language learner. `+
+        `Context sentence: "${sentence}". Text to translate: "${text}". Give ONLY the translation, concise.`,
+        {modelTier:'quick', signal: ctl.signal}
+      ),
+      lookupEnglishMatch(book, text, sentence, ctl.signal)
+    ]);
+    translation = translateRes.text;
+    bookMatch = matchRes;
+  }catch(e){
+    if(e.code==='cancelled') return;
+    popup.innerHTML = `Não foi possível traduzir agora. <span class="close">✕</span>`;
+    positionPopupInLeftMargin(popup, rect); wirePopupClose(); return;
+  }
+  if(bookMatch) highlightInEnPanel(bookMatch, ptParaEl);
+
+  popup.innerHTML = `${escapeHtml(translation)}`+
+    `<button class="save-vocab" data-term-save>Salvar no vocabulário</button><span class="close">✕</span>`;
+  positionPopupInLeftMargin(popup, rect);
+
+  const saveBtn = popup.querySelector('[data-term-save]');
+  if(saveBtn) saveBtn.addEventListener('click', async ()=>{
+    saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
+    const r = await saveHighlightToVocab(text, sentence, translation, {bookId, bookTitle, llmTranslation: translation, bookTranslation: bookMatch || ''});
+    saveBtn.textContent = r.msg;
+    positionPopupInLeftMargin(popup, rect);
+    if(r.ok) renderBookVocabList(bookId);
+  });
+  wirePopupClose();
+}
+// "Tradução ao vivo" mode: the right panel starts blank and, on each
+// Portuguese highlight, is replaced with just that highlight's fresh AI
+// translation plus its own "Salvar no vocabulário" button — no popup, no
+// saved/pasted English text involved at all. The panel's margin-top is set
+// (from a 0 baseline each time, since its content is fully replaced rather
+// than persisting like the side-by-side English text) so its top lines up
+// with the highlighted Portuguese paragraph's top, the same alignment idea
+// used in side-by-side view.
+async function handleLiveTranslateHighlight(text, sentence, bookId, ptParaEl){
+  const panel = document.getElementById('book-live-panel');
+  if(!panel) return;
+  document.getElementById('translate-popup').style.display = 'none';
+  if(translateAbort) translateAbort.abort();
+  const ctl = new AbortController(); translateAbort = ctl;
+  panel.style.marginTop = '0px';
+  panel.innerHTML = '<span class="thinking">Traduzindo…</span>';
+  if(!State.sample){
+    panel.innerHTML = '<p class="muted">Tradução por IA indisponível agora.</p>';
+    return;
+  }
+  let translation = '';
+  try{
+    const res = await State.sample(
+      `Translate this Portuguese (Rio Grande do Sul / gaúcho dialect) text to English for a language learner. `+
+      `Context sentence: "${sentence}". Text to translate: "${text}". Give ONLY the translation, concise.`,
+      {modelTier:'quick', signal: ctl.signal}
+    );
+    translation = res.text;
+  }catch(e){
+    if(e.code==='cancelled') return;
+    panel.innerHTML = '<p class="muted">Não foi possível traduzir agora.</p>';
+    return;
+  }
+  panel.innerHTML = `<p class="book-para">${escapeHtml(translation)}</p>`+
+    `<button class="save-vocab-light" data-term-save>Salvar no vocabulário</button>`;
+  if(ptParaEl){
+    const ptTop = ptParaEl.getBoundingClientRect().top;
+    const enTop = panel.getBoundingClientRect().top;
+    panel.style.marginTop = Math.max(ptTop - enTop, -400) + 'px';
+  }
+  const saveBtn = panel.querySelector('[data-term-save]');
+  if(saveBtn) saveBtn.addEventListener('click', async ()=>{
+    saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
+    const book = State.books[bookId];
+    const r = await saveHighlightToVocab(text, sentence, translation, {bookId, bookTitle: book ? book.title : '', llmTranslation: translation});
+    saveBtn.textContent = r.msg;
+    if(r.ok) renderBookVocabList(bookId);
+  });
+}
+// Resets the "Tradução ao vivo" right panel to its blank placeholder and
+// zeroes its alignment offset — called when switching into/within live mode
+// and whenever the Portuguese selection is cleared, mirroring
+// clearEnPanelHighlight for the side-by-side view.
+function clearLivePanel(){
+  const panel = document.getElementById('book-live-panel');
+  if(!panel) return;
+  panel.style.marginTop = '0px';
+  panel.innerHTML = '<p class="muted">Destaque um trecho em português à esquerda para ver a tradução aqui.</p>';
+}
+// Wraps the first case-insensitive occurrence of `snippet` inside whichever
+// English paragraph contains it (English panel, side-by-side view only) in
+// <mark>. In side-by-side view, nudges the English panel's own
+// margin-top — never the Portuguese one, and never an internal scrollbar
+// that would cut its text off — so the matched paragraph's top lines up
+// with the highlighted Portuguese paragraph's top (ptParaEl); otherwise
+// just scrolls the match into view. No-op if no English panel is on screen.
+// Removes the English panel's <mark>, undoing highlightInEnPanel — called
+// when the Portuguese selection is cleared, so the English highlight never
+// outlives the Portuguese one it was matched to.
+function clearEnPanelHighlight(){
+  const panel = document.getElementById('book-en-panel');
+  if(!panel) return;
+  panel.querySelectorAll('.book-para').forEach(p=>{ if(p.dataset.text !== undefined) p.textContent = p.dataset.text; });
+}
+function highlightInEnPanel(snippet, ptParaEl){
+  const panel = document.getElementById('book-en-panel');
+  if(!panel) return;
+  clearEnPanelHighlight();
+  if(!snippet) return;
+  let matchedP = null;
+  const paras = panel.querySelectorAll('.book-para');
+  for(const p of paras){
+    const full = p.dataset.text !== undefined ? p.dataset.text : p.textContent;
+    const idx = full.toLowerCase().indexOf(snippet.toLowerCase());
+    if(idx !== -1){
+      const before = full.slice(0, idx), match = full.slice(idx, idx+snippet.length), after = full.slice(idx+snippet.length);
+      p.innerHTML = escapeHtml(before) + '<mark>' + escapeHtml(match) + '</mark>' + escapeHtml(after);
+      matchedP = p;
+      break;
+    }
+  }
+  if(!matchedP) return;
+  if(bookReaderMode==='side' && ptParaEl){
+    const ptTop = ptParaEl.getBoundingClientRect().top;
+    const enTop = matchedP.getBoundingClientRect().top;
+    const currentMargin = parseFloat(panel.style.marginTop) || 0;
+    const nextMargin = currentMargin + (ptTop - enTop);
+    panel.style.marginTop = Math.max(nextMargin, -400) + 'px';
+  } else {
+    matchedP.scrollIntoView({block:'center', behavior:'smooth'});
+  }
+}
+// Saves a highlighted word/phrase to vocab. Only when the highlight is a
+// SINGLE word is it resolved to its dictionary base form (infinitive, for a
+// conjugated verb) — a multi-word phrase is always saved exactly as written,
+// never reduced to just one verb inside it. Applies to news, vocab-example
+// and book highlights alike (one shared function). knownEn, when available
+// (e.g. an AI translation already shown in the popup), is used as the saved
+// meaning for a phrase, and as a fallback meaning for a single word.
+async function saveHighlightToVocab(text, sentence, knownEn, extra){
+  extra = extra || {};
+  const trimmed = (text||'').trim();
+  if(!trimmed) return {ok:false, msg:'Nada selecionado.'};
+  if(vocabByPt(trimmed)) return {ok:false, msg:`"${trimmed}" já está no vocabulário.`};
+  if(!State.sample || State.sampleDenied) return {ok:false, msg:'IA indisponível para salvar agora.'};
+  const isSingleWord = !/\s/.test(trimmed);
+  try{
+    let base = trimmed, en;
+    if(isSingleWord){
+      const res = await State.sample.json(
+        `A Brazilian Portuguese learner (studying the Rio Grande do Sul / gaúcho dialect) highlighted the single word `+
+        `"${trimmed}" inside this sentence: "${sentence}". `+
+        `If "${trimmed}" is a conjugated verb form, give its infinitive as the base form. If it is already a dictionary `+
+        `base form (a noun, adjective, adverb, infinitive, etc.), keep it exactly as given. `+
+        `Also give a concise, natural English meaning for that base form. `+
+        `Reply with ONLY JSON: {"base": "the dictionary base form in Portuguese", "en": "concise English meaning"}`,
+        {modelTier:'quick'}
+      );
+      base = ((res && res.base) || trimmed).trim();
+      en = (res && res.en) || knownEn;
+    } else if(knownEn){
+      en = knownEn;
+    } else {
+      const res = await State.sample.json(
+        `Translate this Portuguese (Rio Grande do Sul / gaúcho dialect) phrase to English for a language learner. `+
+        `Context sentence: "${sentence}". Phrase: "${trimmed}". Reply with ONLY JSON: {"en": "concise English translation"}`,
+        {modelTier:'quick'}
+      );
+      en = (res && res.en) || '(sem tradução)';
+    }
+    const existing = isSingleWord ? vocabByPt(base) : null;
+    if(existing) return {ok:false, msg:`"${base}" já está no vocabulário.`};
+    const item = Object.assign({id: uid('u'), pt: base, en: en || '(sem tradução)', type:'word', source:'highlight-save'}, extra);
+    State.vocabUser.push(item);
+    if(State.db){ try{ await State.db.collection('userVocab').doc(item.id).set(item); }catch(e){ console.warn(e); } }
+    return {ok:true, msg:`"${base}" salvo!`};
+  }catch(e){
+    return {ok:false, msg:'Não foi possível salvar agora.'};
+  }
 }
 function wirePopupClose(){
   const popup = document.getElementById('translate-popup');
@@ -9033,9 +9405,395 @@ function renderHeadlines(){
 }
 
 /* =====================================================================
+   BOOKS / OCR
+   Upload photos of book pages (one at a time via camera, or several at
+   once via the file picker). Each photo is OCR'd and its printed page
+   number detected via sample.json, which also auto-positions it among
+   the other pages already staged for this upload (by page number — the
+   user never has to sort manually unless the detector gets a number
+   wrong). The whole staged batch is only written to the db once, when
+   "Salvar no livro" is pressed, merged into the target book's existing
+   pages (if any) by the same page-number logic, so adding a later
+   chapter to the same book slots its pages into the right place.
+===================================================================== */
+const BookUpload = { stagedPages: [], targetBookId: null };
+
+function renderBookTargetSelect(){
+  const sel = document.getElementById('book-target-select');
+  const books = Object.values(State.books).sort((a,b)=> (b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">+ Novo livro</option>` +
+    books.map(b=>`<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)}</option>`).join('');
+  if(prev && books.some(b=>b.id===prev)) sel.value = prev;
+  BookUpload.targetBookId = sel.value || null;
+  document.getElementById('book-new-title-wrap').style.display = BookUpload.targetBookId ? 'none' : '';
+}
+document.getElementById('book-target-select').addEventListener('change', e=>{
+  BookUpload.targetBookId = e.target.value || null;
+  document.getElementById('book-new-title-wrap').style.display = BookUpload.targetBookId ? 'none' : '';
+});
+
+// Inserts a newly-OCR'd page among the already-staged ones by page number;
+// a page with no detected number, or one that sorts after everything else,
+// goes to the end. Does not touch pages the user has since manually moved.
+function insertStagedByPageNumber(sp){
+  let insertAt = BookUpload.stagedPages.length;
+  if(sp.pageNumber != null){
+    const idx = BookUpload.stagedPages.findIndex(p => p.pageNumber != null && p.pageNumber > sp.pageNumber);
+    if(idx !== -1) insertAt = idx;
+  }
+  BookUpload.stagedPages.splice(insertAt, 0, sp);
+}
+
+async function handleBookFiles(files){
+  if(!files || !files.length) return;
+  const statusEl = document.getElementById('book-upload-status');
+  if(!State.sample){ statusEl.textContent = 'IA indisponível agora para extrair o texto.'; return; }
+  let imagesSupported = true;
+  try{ const lim = await State.sample.limits(); imagesSupported = !!(lim && lim.images); }catch(e){}
+  if(!imagesSupported){ statusEl.textContent = 'Este app não tem suporte a imagens habilitado nesta sessão.'; return; }
+  for(let i=0;i<files.length;i++){
+    const file = files[i];
+    statusEl.textContent = files.length>1 ? `Extraindo página ${i+1} de ${files.length}…` : 'Extraindo texto da página…';
+    let dataUrl = '';
+    try{
+      dataUrl = await new Promise((resolve, reject)=>{
+        const reader = new FileReader();
+        reader.onload = ()=> resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }catch(e){}
+    try{
+      const res = await State.sample.json(
+        `This image is a page from a book, written in Brazilian Portuguese. Transcribe ALL the body text exactly `+
+        `as written, preserving paragraph breaks as best you can. Also look for a printed page number on the page `+
+        `(usually alone in a header or footer) and report it ONLY if clearly legible — do not guess one if none is `+
+        `visible. Reply with ONLY JSON: {"pageNumber": integer or null, "text": "the transcribed body text, with `+
+        `the page number itself excluded"}`,
+        {images:[file], modelTier:'quick'}
+      );
+      const pageNumber = (res && Number.isFinite(res.pageNumber)) ? res.pageNumber : null;
+      insertStagedByPageNumber({id: uid('bp'), pageNumber, text: (res && res.text) || '', photoDataUrl: dataUrl});
+    }catch(e){
+      console.error(e);
+      insertStagedByPageNumber({id: uid('bp'), pageNumber: null, text: '', photoDataUrl: dataUrl});
+    }
+    renderStagedList();
+  }
+  statusEl.textContent = (files.length>1 ? files.length+' páginas extraídas' : 'Página extraída') + ' — revise a ordem e o texto antes de salvar.';
+}
+document.getElementById('book-camera-input').addEventListener('change', e=>{
+  const files = Array.from(e.target.files||[]); e.target.value=''; handleBookFiles(files);
+});
+document.getElementById('book-file-input').addEventListener('change', e=>{
+  const files = Array.from(e.target.files||[]); e.target.value=''; handleBookFiles(files);
+});
+
+function renderStagedList(){
+  const wrap = document.getElementById('book-staged-list');
+  const saveBtn = document.getElementById('book-save-pages');
+  if(!BookUpload.stagedPages.length){ wrap.innerHTML=''; saveBtn.style.display='none'; return; }
+  saveBtn.style.display = '';
+  wrap.innerHTML = BookUpload.stagedPages.map(sp=>`
+    <div class="item-row" data-staged="${escapeHtml(sp.id)}">
+      ${sp.photoDataUrl ? `<img src="${sp.photoDataUrl}" style="width:46px;height:60px;object-fit:cover;border-radius:6px;flex-shrink:0;">` : ''}
+      <div class="main" style="min-width:0;">
+        <div class="row" style="gap:6px;align-items:center;">
+          <span class="small muted">Pág.</span>
+          <input type="number" class="page-num-input" data-staged-pagenum="${escapeHtml(sp.id)}" value="${sp.pageNumber ?? ''}" style="width:70px;">
+        </div>
+        <div class="small muted" style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml((sp.text||'(sem texto)').slice(0,80))}</div>
+      </div>
+      <div class="row" style="gap:4px;flex-shrink:0;flex-wrap:wrap;">
+        <button class="btn ghost small" data-staged-up="${escapeHtml(sp.id)}" title="Mover para cima">▲</button>
+        <button class="btn ghost small" data-staged-down="${escapeHtml(sp.id)}" title="Mover para baixo">▼</button>
+        <button class="btn ghost small" data-staged-edit="${escapeHtml(sp.id)}">Editar</button>
+        <button class="btn ghost small" data-staged-remove="${escapeHtml(sp.id)}">✕</button>
+      </div>
+    </div>`).join('');
+  wrap.querySelectorAll('[data-staged-pagenum]').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      const sp = BookUpload.stagedPages.find(p=>p.id===inp.dataset.stagedPagenum);
+      if(sp) sp.pageNumber = inp.value.trim()==='' ? null : parseInt(inp.value,10);
+    });
+  });
+  wrap.querySelectorAll('[data-staged-up]').forEach(b=> b.addEventListener('click', ()=> moveStaged(b.dataset.stagedUp, -1)));
+  wrap.querySelectorAll('[data-staged-down]').forEach(b=> b.addEventListener('click', ()=> moveStaged(b.dataset.stagedDown, 1)));
+  wrap.querySelectorAll('[data-staged-remove]').forEach(b=> b.addEventListener('click', ()=>{
+    BookUpload.stagedPages = BookUpload.stagedPages.filter(p=>p.id!==b.dataset.stagedRemove);
+    renderStagedList();
+  }));
+  wrap.querySelectorAll('[data-staged-edit]').forEach(b=> b.addEventListener('click', ()=> editStagedText(b.dataset.stagedEdit)));
+}
+function moveStaged(id, dir){
+  const arr = BookUpload.stagedPages;
+  const i = arr.findIndex(p=>p.id===id);
+  const j = i + dir;
+  if(i<0 || j<0 || j>=arr.length) return;
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  renderStagedList();
+}
+function editStagedText(id){
+  const sp = BookUpload.stagedPages.find(p=>p.id===id);
+  const row = document.querySelector(`[data-staged="${id}"]`);
+  if(!sp || !row) return;
+  row.innerHTML = `<div class="main" style="width:100%;">
+    <textarea rows="6" style="width:100%;">${escapeHtml(sp.text)}</textarea>
+    <div class="row" style="margin-top:6px;gap:8px;">
+      <button class="btn primary small" data-staged-save-edit="${escapeHtml(id)}">Salvar</button>
+      <button class="btn ghost small" data-staged-cancel-edit="${escapeHtml(id)}">Cancelar</button>
+    </div>
+  </div>`;
+  row.querySelector('[data-staged-cancel-edit]').addEventListener('click', renderStagedList);
+  row.querySelector('[data-staged-save-edit]').addEventListener('click', ()=>{
+    sp.text = row.querySelector('textarea').value;
+    renderStagedList();
+  });
+}
+
+// Interleaves the staged pages (already in their final display order) into
+// the book's existing pages, each by page number — falling back, for a page
+// with no detected number, to right after wherever the previous staged page
+// landed, so an unnumbered run stays together rather than scattering.
+function mergeBookPages(existingSorted, stagedInOrder){
+  const merged = existingSorted.slice();
+  let lastInsertIdx = merged.length;
+  stagedInOrder.forEach(sp=>{
+    let insertAt;
+    if(sp.pageNumber != null){
+      insertAt = merged.findIndex(p => p.pageNumber != null && p.pageNumber > sp.pageNumber);
+      if(insertAt === -1) insertAt = merged.length;
+    } else {
+      insertAt = Math.min(lastInsertIdx, merged.length);
+    }
+    merged.splice(insertAt, 0, sp);
+    lastInsertIdx = insertAt + 1;
+  });
+  return merged;
+}
+
+async function saveBookPages(){
+  if(!BookUpload.stagedPages.length) return;
+  const statusEl = document.getElementById('book-upload-status');
+  const saveBtn = document.getElementById('book-save-pages');
+  saveBtn.disabled = true; statusEl.textContent = 'Salvando…';
+  try{
+    let bookId = BookUpload.targetBookId;
+    const now = new Date().toISOString();
+    if(!bookId){
+      const title = document.getElementById('book-new-title').value.trim();
+      if(!title){ statusEl.textContent = 'Dê um título ao novo livro antes de salvar.'; saveBtn.disabled=false; return; }
+      bookId = uid('bk');
+      const bookDoc = {id: bookId, title, createdAt: now, updatedAt: now, enText: ''};
+      State.books[bookId] = bookDoc;
+      if(State.db){ try{ await State.db.collection('books').doc(bookId).set(bookDoc); }catch(e){ console.warn(e); } }
+    } else {
+      State.books[bookId].updatedAt = now;
+      if(State.db) State.db.collection('books').doc(bookId).set(State.books[bookId]).catch(()=>{});
+    }
+    const existing = Object.values(State.bookPages).filter(p=>p.bookId===bookId).sort((a,b)=>a.order-b.order);
+    const staged = BookUpload.stagedPages.map(sp=> ({id: sp.id, bookId, pageNumber: sp.pageNumber, text: sp.text, addedAt: now}));
+    const merged = mergeBookPages(existing, staged);
+    const writes = [];
+    merged.forEach((p, idx)=>{
+      const full = Object.assign({}, p, {order: idx});
+      State.bookPages[p.id] = full;
+      if(State.db) writes.push(State.db.collection('bookPages').doc(p.id).set(full).catch(e=>console.warn(e)));
+    });
+    await Promise.all(writes);
+    BookUpload.stagedPages = [];
+    renderStagedList();
+    statusEl.textContent = 'Páginas salvas!';
+    renderBookTargetSelect();
+    document.getElementById('book-target-select').value = bookId;
+    BookUpload.targetBookId = bookId;
+    document.getElementById('book-new-title-wrap').style.display = 'none';
+    document.getElementById('book-new-title').value = '';
+    renderBooksList();
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+document.getElementById('book-save-pages').addEventListener('click', saveBookPages);
+
+function renderBooksList(){
+  const wrap = document.getElementById('books-list');
+  if(!wrap) return;
+  const ids = Object.keys(State.books).sort((a,b)=> (State.books[b].updatedAt||State.books[b].createdAt||'').localeCompare(State.books[a].updatedAt||State.books[a].createdAt||''));
+  if(!ids.length){ wrap.innerHTML = '<p class="empty">Nenhum livro salvo ainda.</p>'; return; }
+  wrap.innerHTML = ids.map(id=>{
+    const b = State.books[id];
+    const pageCount = Object.values(State.bookPages).filter(p=>p.bookId===id).length;
+    return `<div class="item-row article-list-item" data-book="${escapeHtml(id)}">
+      <div class="main"><div class="pt">${escapeHtml(b.title)}</div><div class="en">${pageCount} página${pageCount===1?'':'s'}</div></div>
+    </div>`;
+  }).join('');
+  wrap.querySelectorAll('[data-book]').forEach(el=> el.addEventListener('click', ()=> openBook(el.dataset.book)));
+}
+
+let bookReaderMode = 'pt'; // 'pt' | 'side' | 'live'
+let bookTextZoomPct = Math.min(100, Math.max(1, parseInt(localStorage.getItem('bookTextZoomPct'), 10) || 100));
+
+function openBook(id){
+  const b = State.books[id];
+  const pages = Object.values(State.bookPages).filter(p=>p.bookId===id).sort((a,b2)=>a.order-b2.order);
+  const ptText = pages.map(p=> (p.pageNumber!=null? `[Pág. ${p.pageNumber}]\n`:'') + p.text).join('\n\n');
+  document.getElementById('books-list-wrap').style.display = 'none';
+  const view = document.getElementById('book-view');
+  view.style.display = '';
+  bookReaderMode = 'pt';
+  view.innerHTML = `
+    <button class="btn ghost" id="book-back" style="margin-bottom:12px;">← Voltar</button>
+    <div class="card">
+      <h2 class="display" style="margin:0 0 4px;font-size:22px;">${escapeHtml(b.title)}</h2>
+      <p class="small muted" style="margin:0 0 12px;">${pages.length} página${pages.length===1?'':'s'} salva${pages.length===1?'':'s'}</p>
+      <div class="row wrap" style="margin-bottom:14px;align-items:center;gap:16px;">
+        <div class="seg" id="book-reader-mode">
+          <button data-val="pt" data-active="1">Português</button>
+          <button data-val="side">Lado a lado</button>
+          <button data-val="live">Tradução ao vivo</button>
+        </div>
+        <label class="small muted" style="display:flex;align-items:center;gap:6px;">Tamanho do texto:
+          <input type="number" id="book-text-zoom" min="1" max="100" value="${bookTextZoomPct}" style="width:56px;">%
+        </label>
+      </div>
+      <p class="small muted" id="book-reader-hint" style="margin:0 0 16px;">Selecione qualquer palavra ou trecho — se houver texto em inglês salvo para este livro, a passagem correspondente aparece; senão a IA traduz na hora.</p>
+      <div id="book-reader-body"></div>
+      <details style="margin-top:18px;">
+        <summary style="cursor:pointer;font-weight:600;font-size:13.5px;">Texto em inglês (colado por você)</summary>
+        <div style="margin-top:10px;">
+          <p class="small muted" style="margin:0 0 8px;">Já salvo: ${(b.enText||'').length.toLocaleString('pt-BR')} caracteres. Cole abaixo o próximo trecho (ex.: do seu e-book) para adicionar — usado para mostrar a passagem correspondente exata ao destacar, em vez da IA traduzir do zero. O texto colado não é alterado.</p>
+          <textarea id="book-en-input" rows="8" placeholder="Cole aqui o próximo trecho de texto em inglês…"></textarea>
+          <button class="btn primary" id="book-en-save" style="margin-top:8px;">Salvar texto em inglês</button>
+        </div>
+      </details>
+    </div>
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:15px;">Vocabulário deste livro</h3>
+      <div id="book-vocab-list"></div>
+    </div>`;
+  renderBookReaderBody(id, ptText, b.enText||'');
+  renderBookVocabList(id);
+  document.getElementById('book-back').addEventListener('click', ()=>{
+    view.style.display='none'; document.getElementById('books-list-wrap').style.display='';
+  });
+  document.querySelectorAll('#book-reader-mode button').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('#book-reader-mode button').forEach(x=>x.removeAttribute('data-active'));
+      btn.setAttribute('data-active','1');
+      bookReaderMode = btn.dataset.val;
+      document.getElementById('translate-popup').style.display = 'none';
+      lastTranslatedKey = null;
+      renderBookReaderBody(id, ptText, (State.books[id].enText||''));
+    });
+  });
+  document.getElementById('book-text-zoom').addEventListener('input', (e)=>{
+    const pct = Math.min(100, Math.max(1, parseInt(e.target.value, 10) || 100));
+    bookTextZoomPct = pct;
+    localStorage.setItem('bookTextZoomPct', String(pct));
+    renderBookReaderBody(id, ptText, (State.books[id].enText||''));
+  });
+  document.getElementById('book-en-save').addEventListener('click', async ()=>{
+    const saveBtn = document.getElementById('book-en-save');
+    const input = document.getElementById('book-en-input');
+    const addition = input.value.trim();
+    if(!addition){ showBanner('Cole algum texto antes de salvar.', true); return; }
+    saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
+    try{
+      const current = (State.books[id].enText || '').trim();
+      const merged = current ? current + '\n\n' + addition : addition;
+      const next = Object.assign({}, State.books[id], {enText: merged, updatedAt: new Date().toISOString()});
+      if(State.db) await State.db.collection('books').doc(id).set(next);
+      State.books[id] = next;
+      input.value = '';
+      renderBookReaderBody(id, ptText, merged);
+      showBanner(`Texto em inglês salvo (${addition.length.toLocaleString('pt-BR')} caracteres adicionados).`);
+    }catch(e){
+      console.error('falha ao salvar texto em inglês do livro', e);
+      showBanner('Não foi possível salvar: ' + (e && e.message ? e.message : 'erro desconhecido') + '. Se o texto for muito longo, tente salvar um trecho menor.', true);
+    } finally {
+      saveBtn.disabled = false; saveBtn.textContent = 'Salvar texto em inglês';
+    }
+  });
+}
+
+function renderBookVocabList(bookId){
+  const wrap = document.getElementById('book-vocab-list');
+  if(!wrap) return;
+  const items = State.vocabUser.filter(v=>v.bookId===bookId);
+  if(!items.length){ wrap.innerHTML = '<p class="empty">Nenhum termo salvo deste livro ainda — destaque uma palavra ou frase no texto para salvar.</p>'; return; }
+  wrap.innerHTML = items.map(v=>{
+    let enHtml;
+    if(v.llmTranslation || v.bookTranslation){
+      const rows = [];
+      if(v.llmTranslation) rows.push(`<div class="en"><span class="tag-mini">IA:</span> ${escapeHtml(v.llmTranslation)}</div>`);
+      if(v.bookTranslation) rows.push(`<div class="en"><span class="tag-mini">livro:</span> ${escapeHtml(v.bookTranslation)}</div>`);
+      enHtml = rows.join('');
+    } else {
+      enHtml = `<div class="en">${escapeHtml(v.en)}</div>`;
+    }
+    return `<div class="item-row"><div class="main"><div class="pt">${escapeHtml(v.pt)}</div>${enHtml}</div></div>`;
+  }).join('');
+}
+// Renders text as one element per paragraph (.book-para, each keeping its
+// original text in data-text) rather than one textContent blob — needed so
+// a highlight's containing paragraph, and the matching English paragraph,
+// can each be found and measured individually (for top-aligned scrolling
+// in side-by-side view, and for re-marking one paragraph without disturbing
+// the rest).
+function paragraphsHtml(text){
+  const paras = (text||'').split(/\n{2,}/).map(t=>t.trim()).filter(Boolean);
+  if(!paras.length) return '';
+  return paras.map(t=>`<p class="book-para" data-text="${escapeHtml(t)}">${escapeHtml(t)}</p>`).join('');
+}
+function renderBookReaderBody(bookId, ptText, enText){
+  const wrap = document.getElementById('book-reader-body');
+  // Neither panel scrolls internally — both flow naturally with the page, at
+  // full width, exactly like the single-column view. To stay aligned with a
+  // Portuguese highlight, the English panel is nudged up/down via its own
+  // margin-top instead (see highlightInEnPanel) — "moving" without boxing it
+  // into a short, separately-scrolling window that would cut its text off.
+  const fontSize = Math.round(18 * bookTextZoomPct / 100) + 'px';
+  const hint = document.getElementById('book-reader-hint');
+  if(bookReaderMode==='side' || bookReaderMode==='live'){
+    if(hint){ hint.style.maxWidth = ''; hint.style.margin = '0 0 16px'; }
+    const rightId = bookReaderMode==='side' ? 'book-en-panel' : 'book-live-panel';
+    wrap.innerHTML = `<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;">
+      <div class="article-body book-pt-body" id="book-pt-panel" data-book-id="${escapeHtml(bookId)}" style="flex:1;min-width:280px;font-size:${fontSize};"></div>
+      <div class="book-en-body" id="${rightId}" style="flex:1;min-width:280px;margin-top:0;font-size:${fontSize};"></div>
+    </div>`;
+  } else {
+    // A little wider than one side-by-side column (roughly half the reader's
+    // full width), not the full width — easier to read than a very wide line.
+    // Centered, and the hint line above is constrained + centered to match.
+    if(hint){ hint.style.maxWidth = '600px'; hint.style.margin = '0 auto 16px'; }
+    wrap.innerHTML = `<div class="article-body book-pt-body" id="book-pt-panel" data-book-id="${escapeHtml(bookId)}" style="font-size:${fontSize};max-width:600px;margin:0 auto;"></div>`;
+  }
+  document.getElementById('book-pt-panel').innerHTML = paragraphsHtml(ptText);
+  const enPanel = document.getElementById('book-en-panel');
+  if(enPanel){
+    enPanel.innerHTML = enText ? paragraphsHtml(enText) : '<p class="muted">(nenhum texto em inglês salvo ainda — adicione abaixo)</p>';
+  }
+  if(bookReaderMode==='live') clearLivePanel();
+}
+
+document.querySelectorAll('#view-books .subtabs button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#view-books .subtabs button').forEach(x=>x.removeAttribute('data-active'));
+    b.setAttribute('data-active','1');
+    document.getElementById('book-view').style.display = 'none';
+    document.getElementById('books-list-wrap').style.display = b.dataset.booksub==='read' ? '' : 'none';
+    document.getElementById('books-upload').style.display = b.dataset.booksub==='upload' ? '' : 'none';
+    if(b.dataset.booksub==='upload') renderBookTargetSelect();
+  });
+});
+
+/* =====================================================================
    PROGRESS VIEW
 ===================================================================== */
 let progressVocabFilter = 'all';
+let progressBookFilter = 'all';
 document.querySelectorAll('#progress-vocab-filter button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('#progress-vocab-filter button').forEach(x=>x.removeAttribute('data-active'));
@@ -9044,11 +9802,24 @@ document.querySelectorAll('#progress-vocab-filter button').forEach(b=>{
     renderProgressVocabList();
   });
 });
+document.getElementById('progress-book-filter').addEventListener('change', e=>{
+  progressBookFilter = e.target.value;
+  renderProgressVocabList();
+});
+function renderProgressBookFilterOptions(){
+  const sel = document.getElementById('progress-book-filter');
+  const prev = sel.value;
+  const books = Object.values(State.books).sort((a,b)=> (a.title||'').localeCompare(b.title||''));
+  sel.innerHTML = `<option value="all">Todos</option>` + books.map(b=>`<option value="${escapeHtml(b.id)}">${escapeHtml(b.title)}</option>`).join('');
+  if(books.some(b=>b.id===prev)) sel.value = prev;
+  else progressBookFilter = 'all';
+}
 function renderProgressVocabList(){
   const wrap = document.getElementById('progress-vocab-list');
   let items = allVocab().filter(v=>{
     const doc = State.progressVocab[v.id];
     const st = doc ? (doc.status||computeStatus(doc)) : 'new';
+    if(progressBookFilter!=='all' && v.bookId !== progressBookFilter) return false;
     if(progressVocabFilter==='all') return true;
     if(progressVocabFilter==='flagged') return !!(doc && doc.flagged);
     return st === progressVocabFilter;
@@ -9088,6 +9859,7 @@ function renderProgressVocabList(){
 }
 
 function renderProgress(){
+  renderProgressBookFilterOptions();
   renderProgressVocabList();
   const vc = vocabCounts();
   document.getElementById('progress-stats').innerHTML = [
@@ -9244,7 +10016,8 @@ function renderFeedbackList(){
   if(!wrap) return;
   if(!State.feedback.length){ wrap.innerHTML = '<p class="small muted">Nenhum pedido salvo ainda.</p>'; return; }
   wrap.innerHTML = State.feedback.map(f=>
-    `<div class="item-row"><div class="main"><div class="pt" style="font-weight:400;">${escapeHtml(f.text)}</div><div class="en">${escapeHtml((f.ts||'').slice(0,10))}</div></div>
+    `<div class="item-row" data-fbrow="${escapeHtml(f.id)}"><div class="main"><div class="pt" style="font-weight:400;">${escapeHtml(f.text)}</div><div class="en">${escapeHtml((f.ts||'').slice(0,10))}</div></div>
+      <button class="btn ghost small" data-fbedit="${escapeHtml(f.id)}">Editar</button>
       <button class="btn ghost small" data-fbdel="${escapeHtml(f.id)}">Remover</button></div>`
   ).join('');
   wrap.querySelectorAll('[data-fbdel]').forEach(b=>{
@@ -9253,6 +10026,29 @@ function renderFeedbackList(){
       State.feedback = State.feedback.filter(f=>f.id!==id);
       renderFeedbackList();
       if(State.db){ State.db.collection('appFeedback').doc(id).delete().catch(()=>{}); }
+    });
+  });
+  wrap.querySelectorAll('[data-fbedit]').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      const id = b.dataset.fbedit;
+      const item = State.feedback.find(f=>f.id===id);
+      const row = wrap.querySelector(`[data-fbrow="${id}"]`);
+      if(!item || !row) return;
+      row.innerHTML = `<div class="main" style="width:100%;">
+        <textarea rows="2" style="width:100%;">${escapeHtml(item.text)}</textarea>
+        <div class="row" style="margin-top:6px;gap:8px;">
+          <button class="btn primary small" data-fbsave="${escapeHtml(id)}">Salvar</button>
+          <button class="btn ghost small" data-fbcancel="${escapeHtml(id)}">Cancelar</button>
+        </div>
+      </div>`;
+      row.querySelector('[data-fbcancel]').addEventListener('click', renderFeedbackList);
+      row.querySelector('[data-fbsave]').addEventListener('click', ()=>{
+        const newText = row.querySelector('textarea').value.trim();
+        if(!newText) return;
+        item.text = newText;
+        renderFeedbackList();
+        if(State.db){ State.db.collection('appFeedback').doc(id).set({text:newText, ts:item.ts}).catch(()=>{}); }
+      });
     });
   });
 }
@@ -9277,6 +10073,7 @@ function renderAll(){
   renderDashboard();
   renderNewsList();
   renderFeedbackList();
+  renderBooksList();
 }
 
 (async function init(){
