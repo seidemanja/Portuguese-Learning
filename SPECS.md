@@ -1283,3 +1283,17 @@ same way for any future book.
   Cards feature) — fixed in both `data/conjugations.json` and the embedded copy in
   `index.html`. Verified afterward that all 28 irregular verbs now surface under at
   least one tense card.
+
+### 2026-12-07: Terminações Cards — toggle between grouped and one-verb-per-card for irregulars
+- User wanted the option to switch between seeing all irregular verbs for a tense on
+  one card (the prior behavior) and seeing each irregular verb on its own separate
+  card, and to be able to pick either on different occasions.
+- Added a new "Cartões de irregulares" setup control (shown only when the Verbos
+  filter is "Irregulares"): "Todos juntos" (unchanged grouped behavior) vs. "Um verbo
+  por cartão" (new — each (tense, irregular verb) pair gets its own card; prev/next
+  moves through all ~93 such pairs, covering every irregular verb across every tense
+  it's attested in). Labeled "← Anterior"/"Próximo →" instead of "Tempo anterior/
+  Próximo tempo" in this mode since moving next/prev may stay within the same tense.
+- `buildEndingsCardHtml()` now takes an optional `verbId`: with it, builds a
+  single-verb card; without it (irregular filter, no verbId), builds the grouped
+  all-verbs card as before. Quiz feedback review is unaffected (still grouped).

@@ -247,6 +247,7 @@ details.customize[open] > summary:before{content:'▾';}
 #endings-setup .mode-btn[data-active="1"]{background:var(--surface-2); color:var(--ink); border-color:var(--ink);}
 #endings-setup .mode-btn[data-active="1"] .muted{color:var(--ink); opacity:.75;}
 #endings-verbfilter button[data-active="1"]{background:var(--surface-2); color:var(--ink); border-color:var(--ink);}
+#endings-irregular-layout button[data-active="1"]{background:var(--surface-2); color:var(--ink); border-color:var(--ink);}
 #endings-start-custom, #dash-endings-start{background:var(--surface); color:var(--ink); border:2px solid var(--ink);}
 #endings-start-custom:hover, #dash-endings-start:hover{background:var(--surface-2);}
 /* "Buscar palavra" sits apart from the mode buttons (different corner,
@@ -475,6 +476,13 @@ details.customize[open] > summary:before{content:'▾';}
             <button data-val="regular" data-active="1">Sem irregulares</button>
             <button data-val="irregular">Irregulares</button>
             <button data-val="mixed">Misto</button>
+          </div>
+        </div>
+        <div style="margin:14px 0;display:none;" id="endings-irregular-layout-wrap">
+          <label class="field">Cartões de irregulares (só nos cartões)</label>
+          <div class="seg" id="endings-irregular-layout">
+            <button data-val="grouped" data-active="1">Todos juntos</button>
+            <button data-val="separate">Um verbo por cartão</button>
           </div>
         </div>
         <button class="btn primary block" id="endings-start-custom" style="margin-top:4px;">Começar</button>
@@ -9459,22 +9467,46 @@ document.querySelectorAll('#endings-verbfilter button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('#endings-verbfilter button').forEach(x=>x.removeAttribute('data-active'));
     b.setAttribute('data-active','1');
+    // The "one card per irregular verb" vs. "all together" choice only
+    // matters for the Cards view when studying irregulars — hide it
+    // otherwise so it doesn't look like it does something in the other modes.
+    document.getElementById('endings-irregular-layout-wrap').style.display = b.dataset.val==='irregular' ? '' : 'none';
+  });
+});
+document.querySelectorAll('#endings-irregular-layout button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#endings-irregular-layout button').forEach(x=>x.removeAttribute('data-active'));
+    b.setAttribute('data-active','1');
   });
 });
 function runEndingsStart(){
   const mode = document.querySelector('#endings-setup .mode-btn[data-active="1"]').dataset.mode;
   const verbFilter = document.querySelector('#endings-verbfilter button[data-active="1"]').dataset.val;
-  if(mode==='cards') startEndingsCards(verbFilter); else startEndingsQuiz(verbFilter);
+  const irregularLayout = document.querySelector('#endings-irregular-layout button[data-active="1"]').dataset.val;
+  if(mode==='cards') startEndingsCards(verbFilter, irregularLayout); else startEndingsQuiz(verbFilter);
 }
 document.getElementById('endings-start-custom').addEventListener('click', runEndingsStart);
 
-const EndingsCardSession = {idx:0, verbFilter:'regular'};
-function startEndingsCards(verbFilter){
+const EndingsCardSession = {idx:0, verbFilter:'regular', irregularLayout:'grouped'};
+function startEndingsCards(verbFilter, irregularLayout){
   EndingsCardSession.idx = 0;
   EndingsCardSession.verbFilter = verbFilter || 'regular';
+  EndingsCardSession.irregularLayout = irregularLayout || 'grouped';
   document.getElementById('endings-setup').style.display = 'none';
   document.getElementById('endings-cards').style.display = '';
   renderEndingsCard();
+}
+// Every (tense, irregular verb) pair that has data — used when the
+// learner chose "Um verbo por cartão" so each irregular verb gets its
+// own card instead of being grouped with the rest under its tense.
+function endingsIrregularCardList(){
+  const list = [];
+  endingsTenseIds().forEach(tenseId=>{
+    State.conj.irregularVerbs.forEach(v=>{
+      if(v.forms[tenseId]) list.push({tenseId, verbId: v.infinitive});
+    });
+  });
+  return list;
 }
 function exitEndingsCards(){
   document.getElementById('endings-setup').style.display = '';
@@ -9484,7 +9516,7 @@ function exitEndingsCards(){
 // embeds the same tense's card for review alongside the answer). Returns
 // the three HTML pieces separately so each caller can lay them out with
 // its own header/buttons around them.
-function buildEndingsCardHtml(tenseId, verbFilter){
+function buildEndingsCardHtml(tenseId, verbFilter, verbId){
   const endings = State.conj.regularEndings[tenseId];
   const persons = State.conj.personLabels;
   const groups = endings.all ? [{key:'all', label:'Terminação'}] : [{key:'ar',label:'-ar'},{key:'er',label:'-er'},{key:'ir',label:'-ir'}];
@@ -9510,22 +9542,39 @@ function buildEndingsCardHtml(tenseId, verbFilter){
       <div class="muted">${escapeHtml(example.en)}</div>
     </div>` : '';
 
+  const irregularVerbBlock = (v)=>{
+    const forms = v.forms[tenseId];
+    const rowsHtml = v.impersonal
+      ? `<div class="ans-row"><span class="k">impessoal</span><span>${escapeHtml(forms)}</span></div>`
+      : persons.map((p,i)=>`<div class="ans-row"><span class="k">${escapeHtml(p)}</span><span>${forms[i]==null?'—':escapeHtml(forms[i])}</span></div>`).join('');
+    return `<div style="margin-top:12px;">
+      <div class="small" style="font-weight:700;">${escapeHtml(v.infinitive)} <span class="muted" style="font-weight:400;">(${escapeHtml(v.translation)})</span></div>
+      <div class="answer-compare" style="margin-top:4px;">${rowsHtml}</div>
+    </div>`;
+  };
   if(verbFilter==='irregular'){
-    // Every irregular verb that has data for this tense — not just one
-    // representative — so across the 9 tense cards, every irregular verb
-    // in State.conj.irregularVerbs shows up somewhere. Per "it should
-    // cover each and every one of the irregulars across all the tenses."
+    if(verbId){
+      // "Um verbo por cartão": just this one irregular verb's conjugation,
+      // for cycling through them one at a time.
+      const verb = State.conj.irregularVerbs.find(v=>v.infinitive===verbId);
+      const wordHtml = verb && verb.forms[tenseId] ? irregularVerbBlock(verb)
+        : `<p class="small muted" style="margin-top:12px;">Nenhuma conjugação irregular registrada para este tempo.</p>`;
+      const bodyHtml = `
+        <div class="small muted" style="text-transform:uppercase;letter-spacing:.3px;font-size:11.5px;margin-bottom:4px;">Exemplo conjugado (irregular)</div>
+        ${wordHtml}
+        <hr class="sep">
+        <div class="small muted" style="text-transform:uppercase;letter-spacing:.3px;font-size:11.5px;margin-bottom:4px;">Terminações regulares</div>
+        ${regularTableHtml}`;
+      return {headerSuffix: ' (Irregulares)', exampleHtml, bodyHtml};
+    }
+    // "Todos juntos": every irregular verb that has data for this tense,
+    // grouped into one card — not just one representative — so across the
+    // 9 tense cards, every irregular verb in State.conj.irregularVerbs
+    // shows up somewhere. Per "it should cover each and every one of the
+    // irregulars across all the tenses."
     const verbs = State.conj.irregularVerbs.filter(v=>v.forms[tenseId]);
-    const irregularWordsHtml = verbs.length ? verbs.map(v=>{
-      const forms = v.forms[tenseId];
-      const rowsHtml = v.impersonal
-        ? `<div class="ans-row"><span class="k">impessoal</span><span>${escapeHtml(forms)}</span></div>`
-        : persons.map((p,i)=>`<div class="ans-row"><span class="k">${escapeHtml(p)}</span><span>${forms[i]==null?'—':escapeHtml(forms[i])}</span></div>`).join('');
-      return `<div style="margin-top:12px;">
-        <div class="small" style="font-weight:700;">${escapeHtml(v.infinitive)} <span class="muted" style="font-weight:400;">(${escapeHtml(v.translation)})</span></div>
-        <div class="answer-compare" style="margin-top:4px;">${rowsHtml}</div>
-      </div>`;
-    }).join('') : `<p class="small muted" style="margin-top:12px;">Nenhuma conjugação irregular registrada para este tempo.</p>`;
+    const irregularWordsHtml = verbs.length ? verbs.map(irregularVerbBlock).join('')
+      : `<p class="small muted" style="margin-top:12px;">Nenhuma conjugação irregular registrada para este tempo.</p>`;
     const bodyHtml = `
       <div class="small muted" style="text-transform:uppercase;letter-spacing:.3px;font-size:11.5px;margin-bottom:4px;">Exemplos conjugados (irregulares)</div>
       ${irregularWordsHtml}
@@ -9552,10 +9601,18 @@ function buildEndingsCardHtml(tenseId, verbFilter){
   return {headerSuffix: '', exampleHtml, bodyHtml};
 }
 function renderEndingsCard(){
-  const tenses = endingsTenseIds();
   const wrap = document.getElementById('endings-cards');
-  const tenseId = tenses[EndingsCardSession.idx];
-  const {headerSuffix, exampleHtml, bodyHtml} = buildEndingsCardHtml(tenseId, EndingsCardSession.verbFilter);
+  // "Um verbo por cartão": the card list is every (tense, irregular verb)
+  // pair, one card each. Otherwise (regular/mixed, or irregular "Todos
+  // juntos"): one card per tense, as before.
+  const perVerb = EndingsCardSession.verbFilter==='irregular' && EndingsCardSession.irregularLayout==='separate';
+  const list = perVerb ? endingsIrregularCardList() : endingsTenseIds();
+  const entry = list[EndingsCardSession.idx];
+  const tenseId = perVerb ? entry.tenseId : entry;
+  const verbId = perVerb ? entry.verbId : undefined;
+  const {headerSuffix, exampleHtml, bodyHtml} = buildEndingsCardHtml(tenseId, EndingsCardSession.verbFilter, verbId);
+  const prevLabel = perVerb ? '← Anterior' : '← Tempo anterior';
+  const nextLabel = perVerb ? 'Próximo →' : 'Próximo tempo →';
   wrap.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:0;">
       <h1 class="display" style="font-size:22px;margin:0;">${escapeHtml(tenseLabel(tenseId))}${escapeHtml(headerSuffix)}</h1>
@@ -9565,18 +9622,18 @@ function renderEndingsCard(){
     <div class="card">
       ${bodyHtml}
       <div class="row" style="gap:10px;margin-top:16px;">
-        <button class="btn" id="endings-cards-prev" style="flex:1;">← Tempo anterior</button>
-        <button class="btn primary" id="endings-cards-next" style="flex:1;">Próximo tempo →</button>
+        <button class="btn" id="endings-cards-prev" style="flex:1;">${prevLabel}</button>
+        <button class="btn primary" id="endings-cards-next" style="flex:1;">${nextLabel}</button>
       </div>
     </div>
-    <p class="small muted" style="margin-top:10px;text-align:center;">${EndingsCardSession.idx+1} / ${tenses.length}</p>`;
+    <p class="small muted" style="margin-top:10px;text-align:center;">${EndingsCardSession.idx+1} / ${list.length}</p>`;
   document.getElementById('endings-cards-exit').addEventListener('click', exitEndingsCards);
   document.getElementById('endings-cards-prev').addEventListener('click', ()=>{
-    EndingsCardSession.idx = (EndingsCardSession.idx-1+tenses.length) % tenses.length;
+    EndingsCardSession.idx = (EndingsCardSession.idx-1+list.length) % list.length;
     renderEndingsCard();
   });
   document.getElementById('endings-cards-next').addEventListener('click', ()=>{
-    EndingsCardSession.idx = (EndingsCardSession.idx+1) % tenses.length;
+    EndingsCardSession.idx = (EndingsCardSession.idx+1) % list.length;
     renderEndingsCard();
   });
   // Every card (the first one included) starts scrolled to the top, same
