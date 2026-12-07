@@ -9686,6 +9686,36 @@ function pickEndingsRegularVerb(){
   const group = pickRandom(['ar','er','ir']);
   return pickRandom(ENDINGS_QUIZ_REGULAR_POOL[group]);
 }
+// Which person indices (into State.conj.personLabels: eu/tu/nós/eles-elas-
+// vocês) actually have a form for this tense+verb. Needed because some
+// tenses skip persons entirely (imperativeAffirmative has no eu/nós form)
+// — for "all"-keyed tenses (futureSimple/futureSubjunctive/conditional) a
+// null ending means "the bare infinitive is correct", which IS a valid
+// person, not a gap; only ar/er/ir-keyed tenses use null to mean "no such
+// form exists".
+function endingsValidPersonIndices(tenseId, verbId, regularVerb){
+  const all4 = [0,1,2,3];
+  if(verbId){
+    const verb = State.conj.irregularVerbs.find(v=>v.infinitive===verbId);
+    if(verb.impersonal) return null;
+    const forms = verb.forms[tenseId];
+    return all4.filter(i=>forms[i]!=null);
+  }
+  const endings = State.conj.regularEndings[tenseId];
+  if(endings.all) return all4;
+  const group = regularVerb.slice(-2);
+  return all4.filter(i=>endings[group][i]!=null);
+}
+const ENDINGS_PERSON_PROMPT = {
+  0: 'The subject must be "eu" (first-person singular — "I").',
+  1: 'The subject must be "tu" (second-person singular — conjugated the SAME as você/ele/ela, per the dialect rule above).',
+  2: 'The subject must be "nós" (first-person plural — "we").',
+  3: 'The subject must be third-person plural — "eles", "elas", "vocês", or named plural people/things.'
+};
+const ENDINGS_PERSON_PROMPT_IMPERATIVE = {
+  1: 'This is a command addressed to ONE person (tu/você).',
+  3: 'This is a command addressed to MULTIPLE people (vocês).'
+};
 // Picks the tense first when the filter is "irregular" (restricted to
 // tenses that actually have an irregular verb with forms there), then the
 // verb — avoids silently falling back to a regular verb on a tense with no
@@ -9719,6 +9749,15 @@ async function nextEndingsQuestion(isRetry){
 
   const {tenseId, verbId, regularVerb} = pickEndingsTenseAndVerb();
   const infinitive = verbId || regularVerb;
+  // Pick a specific person (eu/tu/nós/eles-elas-vocês) explicitly instead
+  // of leaving it to the model — left unconstrained, the model defaulted
+  // to "tu" almost every time (likely primed by how much the dialect-rule
+  // text below talks about "tu"). Per "it should be more variable and
+  // test me on the others as well."
+  const validPersons = endingsValidPersonIndices(tenseId, verbId, regularVerb);
+  const personIdx = validPersons && validPersons.length ? pickRandom(validPersons) : null;
+  const personInstruction = personIdx==null ? '' :
+    (tenseId==='imperativeAffirmative' ? ENDINGS_PERSON_PROMPT_IMPERATIVE[personIdx] : ENDINGS_PERSON_PROMPT[personIdx]);
   const avoid = State.recentSentences.slice(-8).join(' | ');
   try{
     const gen = await State.sample.json(
@@ -9728,7 +9767,8 @@ async function nextEndingsQuestion(isRetry){
       `"você/ele/ela" (3rd person singular) — e.g. "tu vai", "tu tem" — NEVER the classic European tu conjugation, `+
       `and NEVER use the word "você" anywhere. `+
       `The sentence must have exactly one main verb, conjugated in this tense/mood: ${tenseLabel(tenseId)}, `+
-      `using the verb "${infinitive}". Keep it one short natural sentence, intermediate difficulty. `+
+      `using the verb "${infinitive}". ${personInstruction} `+
+      `Keep it one short natural sentence, intermediate difficulty. `+
       (avoid ? `These are OLD sentences from earlier questions — write a completely new, unrelated sentence; `+
         `do not reuse, translate, or reference any of them, and do not let their wording or content bleed into `+
         `your new sentence or its translation: ${avoid}. ` : '') +

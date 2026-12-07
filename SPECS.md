@@ -1325,3 +1325,15 @@ same way for any future book.
   sentence from the quiz prompt screen entirely — the prompt now shows only the
   infinitive and the blanked Portuguese sentence. Tense and English translation still
   appear on the feedback screen afterward (unchanged there).
+
+### 2026-12-07: Terminações quiz — fixed near-always-"tu" person bias
+- User reported the quiz was almost always testing "tu" and rarely eu/nós/eles.
+  Root cause: the generation prompt never named a person, and the dialect-rule text
+  talks about "tu" at length (to get its gaúcho conjugation right) — that likely
+  primed the model to default to "tu" almost every time.
+- Fixed by explicitly picking a random person (eu/tu/nós/eles-elas-vocês) in code and
+  instructing the model to use that subject, instead of leaving the choice to it.
+  `endingsValidPersonIndices()` restricts the pick to persons that actually have a
+  form for the given tense+verb (e.g. imperativeAffirmative only allows tu/vocês,
+  since eu/nós have no imperative form; impersonal verbs like "haver" skip person
+  selection entirely).
