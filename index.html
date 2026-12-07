@@ -9670,10 +9670,28 @@ function endEndingsQuiz(){
   document.getElementById('endings-quiz-again').addEventListener('click', ()=> startEndingsQuiz(EndingsQuizSession.verbFilter));
   document.getElementById('endings-quiz-exit').addEventListener('click', exitEndingsQuiz);
 }
+// A small hand-verified pool of common, UNAMBIGUOUSLY regular verbs (no
+// stem changes, no c/g/ç spelling adjustments before e/i — e.g. "ficar"/
+// "chegar"/"conhecer" are deliberately excluded since the mechanical
+// stem+ending generator in conjugateRegularExample()/the quiz prompt
+// below doesn't apply those Portuguese spelling rules). Used so the quiz
+// names a specific verb instead of leaving the choice to the model, per
+// "give more variety to the verbs being tested."
+const ENDINGS_QUIZ_REGULAR_POOL = {
+  ar: ['falar','trabalhar','estudar','morar','comprar','limpar','ajudar','cantar','viajar','ganhar'],
+  er: ['comer','beber','vender','aprender','escrever','receber','entender','correr','viver','bater'],
+  ir: ['partir','abrir','decidir','discutir','existir','assistir','insistir','permitir','dividir','unir']
+};
+function pickEndingsRegularVerb(){
+  const group = pickRandom(['ar','er','ir']);
+  return pickRandom(ENDINGS_QUIZ_REGULAR_POOL[group]);
+}
 // Picks the tense first when the filter is "irregular" (restricted to
 // tenses that actually have an irregular verb with forms there), then the
 // verb — avoids silently falling back to a regular verb on a tense with no
 // irregular coverage, which would contradict the chosen filter.
+// Always names a specific verb (irregular `verbId`, or a `regularVerb`
+// from the pool above) rather than leaving "regular" choices to the model.
 function pickEndingsTenseAndVerb(){
   const tenses = endingsTenseIds();
   const filter = EndingsQuizSession.verbFilter;
@@ -9681,13 +9699,13 @@ function pickEndingsTenseAndVerb(){
     const withIrregulars = tenses.filter(t=>State.conj.irregularVerbs.some(v=>v.forms[t]));
     const tenseId = pickRandom(withIrregulars.length?withIrregulars:tenses);
     const candidates = State.conj.irregularVerbs.filter(v=>v.forms[tenseId]);
-    return {tenseId, verbId: candidates.length?pickRandom(candidates).infinitive:null};
+    return {tenseId, verbId: candidates.length?pickRandom(candidates).infinitive:null, regularVerb:null};
   }
   const tenseId = pickRandom(tenses);
-  if(filter==='regular') return {tenseId, verbId:null};
+  if(filter==='regular') return {tenseId, verbId:null, regularVerb: pickEndingsRegularVerb()};
   const candidates = State.conj.irregularVerbs.filter(v=>v.forms[tenseId]);
-  const verbId = (candidates.length && Math.random()<0.5) ? pickRandom(candidates).infinitive : null;
-  return {tenseId, verbId};
+  if(candidates.length && Math.random()<0.5) return {tenseId, verbId: pickRandom(candidates).infinitive, regularVerb:null};
+  return {tenseId, verbId:null, regularVerb: pickEndingsRegularVerb()};
 }
 async function nextEndingsQuestion(isRetry){
   if(EndingsQuizSession.count >= ENDINGS_QUIZ_TARGET){ endEndingsQuiz(); return; }
@@ -9699,7 +9717,8 @@ async function nextEndingsQuestion(isRetry){
     <div class="card prompt-card"><div class="thinking"><span>Gerando frase…</span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>`;
   document.getElementById('endings-quiz-quit').addEventListener('click', exitEndingsQuiz);
 
-  const {tenseId, verbId} = pickEndingsTenseAndVerb();
+  const {tenseId, verbId, regularVerb} = pickEndingsTenseAndVerb();
+  const infinitive = verbId || regularVerb;
   const avoid = State.recentSentences.slice(-8).join(' | ');
   try{
     const gen = await State.sample.json(
@@ -9708,21 +9727,30 @@ async function nextEndingsQuestion(isRetry){
       `follow exactly: use "tu" as the 2nd-person-singular pronoun; conjugate "tu" with the SAME verb form as `+
       `"você/ele/ela" (3rd person singular) — e.g. "tu vai", "tu tem" — NEVER the classic European tu conjugation, `+
       `and NEVER use the word "você" anywhere. `+
-      `The sentence must have exactly one main verb conjugated in this tense/mood: ${tenseLabel(tenseId)}`+
-      (verbId ? `, specifically the irregular verb "${verbId}".` : `, using a natural regular (-ar/-er/-ir) verb.`) +
-      ` Keep it one short natural sentence, intermediate difficulty. `+
-      (avoid ? `These are OLD sentences from earlier questions — do not reuse, translate, or reference any of them, `+
-        `and do not let their wording bleed into your new sentence or its translation: ${avoid}. ` : '') +
-      `"en" must be ONLY the English translation of your ONE new Portuguese sentence — a single sentence, `+
-      `with no extra clauses, no parenthetical additions, and nothing from the avoid-list above. `+
-      `Reply with ONLY JSON: {"en": "English version of the sentence", `+
-      `"ptBlank": "the Portuguese sentence with the one conjugated verb replaced by ____", `+
-      `"answer": "the exact correct Portuguese word that goes in the blank", `+
-      `"infinitive": "that verb's infinitive"}`,
+      `The sentence must have exactly one main verb, conjugated in this tense/mood: ${tenseLabel(tenseId)}, `+
+      `using the verb "${infinitive}". Keep it one short natural sentence, intermediate difficulty. `+
+      (avoid ? `These are OLD sentences from earlier questions — write a completely new, unrelated sentence; `+
+        `do not reuse, translate, or reference any of them, and do not let their wording or content bleed into `+
+        `your new sentence or its translation: ${avoid}. ` : '') +
+      `Work in this exact order: `+
+      `1) "pt" — write the complete Portuguese sentence, with the conjugated verb included (not blanked). `+
+      `2) "answer" — copy the exact conjugated verb form, exactly as it appears in "pt". `+
+      `3) "en" — ONLY NOW, translate the EXACT sentence you wrote in "pt" into natural English. "en" must `+
+      `describe that one sentence and nothing else — no added clauses, no content from the avoid-list above. `+
+      `Reply with ONLY JSON, fields in this exact order: {"pt": "the full Portuguese sentence", `+
+      `"answer": "the exact conjugated verb form, copied verbatim from pt", `+
+      `"en": "English translation of pt, and only of pt"}`,
       {modelTier:'default', cache:false}
     );
-    EndingsQuizSession.current = {en: gen.en, ptBlank: gen.ptBlank, answer: gen.answer, infinitive: gen.infinitive, tenseId, verbId};
-    State.recentSentences.push(gen.ptBlank);
+    // Built in code from the model's own "pt"+"answer" (rather than asking
+    // the model for a separate "ptBlank" string) so the blank can never
+    // drift from the sentence or the answer — this, and translating last,
+    // is what fixes the PT/EN mismatch bug ("the translation is not
+    // matching the prompt").
+    const idx = gen.pt && gen.answer ? gen.pt.toLowerCase().indexOf(gen.answer.toLowerCase()) : -1;
+    const ptBlank = idx===-1 ? gen.pt : gen.pt.slice(0,idx)+'____'+gen.pt.slice(idx+gen.answer.length);
+    EndingsQuizSession.current = {en: gen.en, ptBlank, answer: gen.answer, infinitive, tenseId, verbId};
+    State.recentSentences.push(gen.pt);
     renderEndingsQuestion();
   }catch(e){
     // The model occasionally returns malformed JSON for this prompt
@@ -9741,11 +9769,10 @@ function renderEndingsQuestion(){
   const wrap = document.getElementById('endings-quiz');
   const pct = Math.round(100*EndingsQuizSession.count/ENDINGS_QUIZ_TARGET);
   wrap.innerHTML = `
-    <div class="session-meta"><span>${EndingsQuizSession.count+1} / ${ENDINGS_QUIZ_TARGET} · ${escapeHtml(tenseLabel(q.tenseId))}</span><button class="btn ghost" id="endings-quiz-quit" style="padding:2px 8px;">Sair</button></div>
+    <div class="session-meta"><span>${EndingsQuizSession.count+1} / ${ENDINGS_QUIZ_TARGET}</span><button class="btn ghost" id="endings-quiz-quit" style="padding:2px 8px;">Sair</button></div>
     <div class="progress-bar"><div style="width:${pct}%"></div></div>
     <div class="card prompt-card">
-      <div class="prompt-tag">${escapeHtml(tenseLabel(q.tenseId))}</div>
-      <div class="prompt-text" style="font-size:17px;">${escapeHtml(q.en)}</div>
+      <div class="prompt-tag">Infinitivo: ${escapeHtml(q.infinitive)}</div>
       <div class="prompt-sentence">${escapeHtml(q.ptBlank)}</div>
       <div class="answer-row">
         <input type="text" id="endings-answer" placeholder="Complete a conjugação" style="font-size:16px;flex:1;" autocomplete="off">

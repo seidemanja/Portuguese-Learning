@@ -1297,3 +1297,31 @@ same way for any future book.
 - `buildEndingsCardHtml()` now takes an optional `verbId`: with it, builds a
   single-verb card; without it (irregular filter, no verbId), builds the grouped
   all-verbs card as before. Quiz feedback review is unaffected (still grouped).
+
+### 2026-12-07: Terminações quiz — fix recurring PT/EN mismatch, verb variety, infinitive shown, tense/EN moved to feedback-only
+- The PT/EN sentence mismatch bug recurred even after the earlier prompt-tightening fix.
+  Root-caused more precisely: asking the model for "en" (English) BEFORE "ptBlank" in
+  the JSON schema let it draft the English gloss before settling on the exact
+  Portuguese sentence, and asking for "ptBlank" as a THIRD independent string (instead
+  of deriving it from the sentence + answer) gave three chances for the fields to
+  drift apart.
+  Fixed by reordering the generation schema to: 1) "pt" (the full, unblanked
+  Portuguese sentence), 2) "answer" (the conjugated verb, copied verbatim from "pt"),
+  3) "en" (translate the sentence just written) — translation now always comes last,
+  after the Portuguese is fixed. `ptBlank` is no longer requested from the model at
+  all; it's built in code by locating `answer` inside `pt` and blanking it, so the
+  blank can never disagree with the sentence or the answer.
+- "Give more variety to the verbs being tested, and give me the infinitive form so
+  it's mainly just testing me on the conjugation": added `ENDINGS_QUIZ_REGULAR_POOL`,
+  a hand-verified list of 10 common, unambiguously regular verbs per -ar/-er/-ir group
+  (excluding verbs with c/g/ç spelling adjustments like "ficar"/"chegar"/"conhecer",
+  which the mechanical stem+ending generator doesn't model). `pickEndingsTenseAndVerb()`
+  now ALWAYS names a specific verb — from this pool for "Sem irregulares", from
+  `State.conj.irregularVerbs` for "Irregulares", a mix for "Misto" — instead of letting
+  the model pick its own regular verb. The chosen infinitive is now shown directly on
+  the quiz prompt card ("Infinitivo: comer").
+- "Don't tell me the tense on the prompt card... don't give me the English translation
+  at all... just on the feedback page": removed the tense label and the English
+  sentence from the quiz prompt screen entirely — the prompt now shows only the
+  infinitive and the blanked Portuguese sentence. Tense and English translation still
+  appear on the feedback screen afterward (unchanged there).
