@@ -739,3 +739,547 @@ same way for any future book.
     highlighted paragraph's top, the same alignment idea as side-by-side.
     Deselecting resets it to a blank placeholder, same as the side-by-side
     panel's highlight clearing.
+
+- **2026-12-05 (same day, later round): Livros navigation, vocab browsing,
+  reading bookmarks, and a bug fix.**
+  - **Nav tab renamed again:** "Feedback" → "Changes to make" → finally
+    **"Mudanças a fazer"**, per "the changes to make tab - that tab header
+    language should be in portuguese like the other tabs." The `<h1>`
+    inside that view was updated to match.
+  - **"Livros" tab moved to right after "Frases"** in the main nav order
+    (was after "Notícias").
+  - **Vocabulário tab: new "Ver lista completa" browsable view** — shows
+    every saved vocab item (book-sourced and otherwise) without quizzing,
+    with chip filters to narrow to "Todos" or one specific book. Separate
+    from the existing quiz flow entirely.
+  - **Livros list now shows a per-book vocab count** alongside the page
+    count, so saved terms from a book are discoverable from the list too.
+  - **Reading-position bookmarks**, stored on the book's own Firestore doc
+    (not localStorage) as `lastHighlight` and `furthestHighlight`, each
+    `{paraIndex, snippet, updatedAt}`:
+    - `lastHighlight` always updates to the most recently highlighted
+      paragraph.
+    - `furthestHighlight` only ever advances forward (never retreats), so
+      going back to review earlier text doesn't overwrite the "how far
+      I've gotten" marker — per "maybe i went back up and highlighted
+      something to review even though i had advanced further down... so i
+      want to differentiate between the last text i highlighted and the
+      furthest text... that i highlighted."
+    - Two buttons, "Onde parei" and "Ponto mais avançado," jump-scroll to
+      and briefly flash-highlight the corresponding paragraph. Styled grey
+      like the Salvar button (`.save-vocab-light`).
+  - **Those two buttons, plus the three view-mode buttons (Português/Lado a
+    lado/Tradução ao vivo), are tucked into a collapsible menu** in the
+    left margin: a small `☰` icon (same grey styling), minimized by
+    default, expands to show the buttons on click. The top-level view-mode
+    segmented control stays visible as before — the menu duplicates those
+    same buttons for convenience, it doesn't replace them.
+  - **Cross-mode/cross-tab scroll-position preservation:** switching
+    between Português / Lado a lado / Tradução ao vivo (or changing the
+    text-zoom %) keeps your scroll position aligned to the same paragraph
+    across the switch, instead of resetting to the top — per "all tabs of
+    the livros page should have associated alignment such that if im on
+    the side by side view and scrolled to a certain point... and i move to
+    the portuguese tab or the ao vivo tab, they open immediately scrolled
+    down to the same corresponding text."
+  - **New on-demand "Ver frase do livro" button**, next to the Salvar
+    button on both the "Português" and "Tradução ao vivo" tabs: reveals
+    the exact corresponding English sentence from the book's saved English
+    text, only when clicked (never pre-fetched) — per "add a new button...
+    that when clicked, displays the translation from the pasted text -
+    just display the entire sentence that corresponds to the highlighted
+    portuguese text. dont show that translation unless that button is
+    clicked."
+  - **Bug fixed: Livros tab appeared completely blank when opening a
+    book.** Root cause: an earlier refactor this session (extracting
+    `getBookPtText()`) removed the inline `pages` variable from
+    `openBook()` but left a `${pages.length} página...` reference in its
+    template literal — a `ReferenceError` thrown mid-template-evaluation,
+    before `view.innerHTML` was ever assigned, while the book list was
+    already hidden. Net effect: an empty screen with no visible error.
+    Fixed by restoring a `pages` lookup (`Object.values(State.bookPages)
+    .filter(p=>p.bookId===id)`) at the top of `openBook()`.
+
+- **2026-12-05 (same day, later round still): book vocab list moved into a
+  full-screen modal.** Previously "Vocabulário deste livro" was a static
+  card at the bottom of the book page. Per "instead, add it to the menu on
+  the left of the page (in the 3 line menu), and when selected, have a
+  popup modal show in front of the book text, completely covering the
+  book text... with an x in the top right to close it": it's now opened
+  via a "Vocabulário deste livro" button inside the ☰ nav menu, and shows
+  as a full-viewport opaque overlay (`.full-modal`, z-index above
+  everything else in the reader) with a round ✕ close button fixed at the
+  top right — the book text is not visible at all while it's open.
+  (Investigated a report that a newly-saved term "didn't show up
+  anywhere" — confirmed via direct database query that saves ARE
+  persisting correctly to `userVocab`; the practical issue was just that
+  the list lived at the bottom of a long page, easy to miss/not scroll to.
+  This modal move addresses that.)
+
+- **2026-12-06: batch of 10 items from the "Mudanças a fazer" / feedback
+  log, all implemented in one pass.**
+  - **"Mudanças a fazer" tab moved to the last position** in the main nav
+    (was just before "Progresso").
+  - **Vocab quiz defaults changed:** direction defaults to **EN → PT**
+    (was "Misto"), and the "Personalizar" status filter defaults to
+    **"Novo"** (was "Tudo"). Per "Have the default vocab quizzes be from
+    English to Portuguese not mixed. And to default to novo / new words
+    not all."
+  - **Quiz pools no longer silently widen to the whole vocab list when an
+    explicit category (Novo/Errado/Marcado, or "Personalizar" with a
+    specific status) is empty** — they now show "Nada para revisar nessa
+    categoria agora" instead. Only "Prática mista" (and "Tudo" in
+    Personalizar) still mix in everything. Per "Do not repeat words in the
+    vocab list until explicitly selecting that I want to review mistakes
+    or starred entries. Or if I explicitly state that I want to review
+    all."
+  - **Delete/edit added for user-added vocab items** (not the curated
+    source-file vocab list — that stays out of scope for in-app editing):
+    in the vocab quiz's feedback screen, in "Ver lista completa," and in a
+    book's vocabulary modal. Shared helpers `vocabRowHtml`/
+    `wireVocabRowActions`/`deleteUserVocabItem`/`editUserVocabItem`. Per
+    "add ability to delete an item from the list, and another ability to
+    edit an item in the list... from the feedback section of the vocab
+    quiz. Also add this ability to the place where I can just read
+    through the vocab words."
+  - **"Marcar como correto mesmo assim" is now a toggle, not a one-shot
+    button** — clicking again undoes it, reverting the verdict and the
+    correct/incorrect counts. Per "I need a way to undo that in case I
+    click it by mistake."
+  - **Example sentences (vocab study/quiz) now vary their tense/mood**,
+    picked randomly per word from the tenses the app already covers
+    (present, preterite, imperfect, futureSimple, conditional,
+    presentSubjunctive, imperativeAffirmative, presentProgressive,
+    presentPerfect, pastProgressive) rather than defaulting to simple
+    present every time. Per "use more conjugation tenses. More diverse
+    tenses."
+  - **A wrong quiz answer's exact guessed text is shown once on that
+    question's immediate feedback screen, but is no longer persisted** —
+    `recordAttempt` strips `userAnswer` from the saved record for wrong,
+    non-"não sei" attempts, so it can't resurface later in Progresso or in
+    the assistant's context (only the fact that the term was gotten wrong
+    is kept, via the existing correct/incorrect counters). Per "don't save
+    that wrong response and don't show me the wrong response ever again —
+    just log the term I got wrong."
+  - **Book highlight save (single word) now stores both the infinitive and
+    the conjugated form, each with its own translation**: `pt`/`en` stay
+    the infinitive and its meaning (unchanged — still what the quiz
+    tests), plus new `ptConjugated`/`enConjugated` fields holding the
+    exact highlighted form and its own in-context meaning, shown as a
+    secondary "Na frase: …" line wherever the word is listed. Previously
+    the infinitive PT was paired with the conjugated form's EN meaning,
+    a mismatch. Per "I would want the infinitive translation as well. And
+    the conjugated original term. So, conjugated Portuguese term, and its
+    infinitive... and the translation of the infinitive form and the
+    translation of the conjugated form."
+  - **New "Buscar palavra" feature in the Vocabulário tab**: type a word
+    or phrase in either Portuguese or English, get a translation, and
+    optionally save it to the vocabulary — for looking something up that
+    hasn't been encountered highlighted yet. Per "Add ability to enter a
+    word in Portuguese or English manually and get the translation of it,
+    and then have the option of saving that vocab word."
+  - **Best-effort mitigation for a mobile-only bug**: highlighting a
+    single word in the Livros "Português" tab was reported to sometimes
+    cascade into highlighting the entire page, suspected to be the
+    translate popup (which appears right over the highlighted text in
+    that view) getting caught up in the browser's native touch-selection
+    handling. Added `user-select:none`/`touch-action:manipulation` to
+    `#translate-popup` so it can't participate in text selection at all.
+    Not independently verified on a real device — flagged to the user to
+    confirm whether this resolves it or the bug persists.
+
+- **2026-12-06 (same day, later round): vocab quiz start flow simplified.**
+  - **"Palavras novas" is now the first preset button** in the Vocabulário
+    tab (was listed second, after "Revisar erros") — per "palavras novas
+    should be at the top of the vocab page because i use that the most."
+  - **The "Começar" button is gone.** The "Mostrar" filter row inside
+    "Personalizar" (still tucked away/collapsed at the bottom, unchanged
+    in position — "the filters should be tucked away at the bottom where
+    they are now") now starts the quiz immediately the moment you pick an
+    option there, using whichever "Direção" is currently set above it —
+    there's no separate select-then-submit step anymore. Per "no need to
+    press comecar button to start the quiz... whatever settings are
+    applied in the settings get applied when pressing [a preset] button
+    with no more comecar button." The four named preset buttons
+    (Palavras novas/Revisar erros/Marcados/Prática mista) are unchanged
+    one-click shortcuts, now joined by "Mostrar" itself working the same
+    way for the categories ("Aprendendo," "Dominado") that don't have a
+    dedicated preset button.
+
+- **2026-12-06 (same day, yet another round): Vocabulário tab setup
+  redone as a single mode+filter+"Começar" flow — supersedes the
+  "auto-start" round directly above it, which the user asked to revert.**
+  - **Three mode-select buttons, stacked under the header** (none of them
+    navigate or start anything by themselves — clicking one only records
+    which mode "Começar" will launch, shown by a highlighted/selected
+    look): **"Fazer teste"** (new, added above the others — a vocab quiz),
+    **"Estudar vocabulário"** (unchanged meaning — browse word-by-word, no
+    test), **"Ver lista"** (renamed from "Ver lista completa" — browse
+    everything at once, no cards). "Fazer teste" is the default-selected
+    mode on load (matches the learner's most-used prior flow, quizzing on
+    new words).
+  - **"Estudar vocabulário" no longer shows a dynamic "X de Y revisadas"
+    count** in its subtitle — just a fixed description now. Per "dont
+    list the numbers inside that box like 19 de 1312 revisadas, etc."
+  - **The four old preset shortcut buttons (Palavras novas/Revisar
+    erros/Marcados/Prática mista) are removed from the Vocabulário tab
+    entirely** — gone, not hidden. (The Painel/dashboard's own,
+    separate quick-start buttons with the same names are untouched; they
+    weren't part of this request and still use the underlying
+    `startVocabPreset()` function, which was kept for that reason.)
+  - **"Direção" and "Mostrar" are both pure settings now — clicking an
+    option in either just selects it, and does NOT start anything.** This
+    reverses the "Mostrar" auto-start behavior from the round just above.
+    Per "when clicking the mostrar options to change them, i dont want
+    that to start a quiz. it should just be a setting."
+  - **"Mostrar" reordered to Novo, Errado, Marcado, Tudo; "Aprendendo" and
+    "Dominado" chips removed** (the quiz pool logic (`vocabPoolFor`)
+    still supports those two categories internally — only their chips in
+    this row are gone). Defaults unchanged: Direção = EN → PT, Mostrar =
+    Novo.
+  - **"Começar" is back, and is now the ONLY way to launch anything from
+    this tab** — quiz, Estudar vocabulário, or Ver lista alike. It reads
+    the selected mode button + the current Direção + the current Mostrar,
+    and applies all three together — e.g. mode "Estudar vocabulário" +
+    Mostrar "Novo" clicked → Começar starts Estudar vocabulário scoped to
+    only new words. Per "this is the only way to start a vocab quiz or to
+    start estudar vocabulario or to start ver lista and the filters
+    applied in Direcao and mostrar are always applied... when clicking
+    comecar."
+  - **The word "Personalizar" is gone, and "Mostrar"/"Começar" are no
+    longer tucked inside a collapsed section** — both are always visible
+    on the page now, right below "Direção."
+  - **"Buscar palavra" moved to the top-right of the page**, as a small
+    pill-style outlined button (`.lookup-corner-btn`) — deliberately
+    different in shape/weight from the mode-select buttons and chips, so
+    it reads as a separate, unrelated action — but still built from the
+    same grayscale CSS variables as everything else, per the user's
+    explicit "keep the main styling the same."
+
+- **2026-12-06 (same day, follow-up round): Painel (dashboard) shortcuts
+  reworked to reuse each tab's own current settings, and Frases tab
+  redone the same way the Vocabulário tab was redone above.**
+  - **Painel: "Palavras dominadas" stat removed** from the top stats row.
+  - **Painel's Vocabulário section gets a "Começar" button** that applies
+    whatever mode/Direção/Mostrar is currently set on the Vocabulário tab
+    itself (via a shared `runVocabStart()` function, now called both by
+    the Vocabulário tab's own "Começar" and by this Painel button) — so
+    the front page can launch a quiz/estudar/lista using the same
+    settings already configured on the Vocabulário tab, no extra taps.
+    The existing four named vocab preset shortcuts on Painel
+    (Palavras novas/Revisar erros/Marcados/Prática mista) are unchanged.
+  - **Painel's Frases section: preset shortcuts trimmed to just one**
+    ("Tempos não praticados") — the "Prática mista" preset was removed
+    (Misto is already selectable via the Frases tab's own "Foco" filter,
+    making the dedicated button redundant) and the "Marcados" preset was
+    also removed per explicit request. The old "Foco na área mais
+    difícil" preset button is also gone — replaced by a plain,
+    non-interactive text summary (not a button or filter) showing the
+    single tense the user struggles with most and its error rate, e.g.
+    "Seu ponto mais fraco em tempos verbais: Pretérito (42% de erro em 12
+    tentativas)." Per "I want it to indicate somewhere on the page not as
+    a button or filter what my weakpoints are... across tenses only."
+  - **Painel's Frases section also gets a "Começar" button**, mirroring
+    the Vocabulário one — launches sentence practice using whatever
+    Direção/Foco/tense/verb/irregulars-only is currently set on the
+    Frases tab (via a new shared `runSentenceStart()` function).
+  - **Frases tab fully redone to match the Vocabulário tab's
+    filter-then-Começar pattern:**
+    - The old preset shortcut row (Prática mista/Marcados/etc.) and the
+      collapsed "Personalizar" section are both gone from this tab.
+      "Direção" and "Foco" (and the tense/verb pickers that appear
+      depending on Foco) are always visible on the page now, never
+      hidden behind a disclosure.
+    - "Foco" options are now Misto, Tempo específico, Verbo específico —
+      **"Mais difícil" and "Algo não praticado" are both removed**
+      entirely as Foco options.
+    - **New "Apenas verbos irregulares" checkbox**, not mutually
+      exclusive with Foco — it's an independent filter that can combine
+      with Misto or Tempo específico. It only appears when Foco is NOT
+      "Verbo específico" (picking a specific verb already determines
+      regularity, so the checkbox is hidden in that case). When checked,
+      every generated sentence is forced to use an irregular verb
+      (replacing the old 50%/40% probabilistic irregular-verb chance).
+    - **"Começar" added at the bottom of the tab** — the only way to
+      start sentence practice from this tab now, applying Direção + Foco
+      (+ tense/verb + irregulars-only) together.
+    - **New defaults: Direção = EN → PT, Foco = Misto** (previously
+      Direção defaulted to Misto).
+
+- **2026-12-06 (same day, third round): Painel trimmed further to just
+  "Começar" per section, plus a new Livros section.**
+  - **Painel's Vocabulário section: the four named preset shortcuts
+    (Revisar erros/Palavras novas/Marcados/Prática mista) are removed.**
+    Only the "Começar" button remains (still using the Vocabulário tab's
+    own current mode/Direção/Mostrar settings via `runVocabStart()`).
+  - **Painel's Frases section: the "Tempos não praticados" preset button
+    is removed too.** Only the "Começar" button remains (still using the
+    Frases tab's own current Direção/Foco/irregulars-only settings via
+    `runSentenceStart()`). The plain-text weak-tense summary added in the
+    prior round is untouched.
+  - **New "Livros" header added to Painel**, below Frases, listing one
+    button per saved book (by title). Clicking a book's button jumps
+    straight into reading that book (same as opening it from the Livros
+    tab's own list).
+  - Note: `startVocabPreset(key)` and `startSentencePreset(key)` are kept
+    in the code — they're no longer called from Painel, but are still
+    used by each practice session's own "praticar de novo"/"again"
+    button (`vocab-again`, `sentence-again`).
+
+- **2026-12-06 (same day, fourth round): "Começar" buttons and selected
+  filter chips on Vocabulário/Frases no longer invert to black
+  background/white text.**
+  - User dislikes the black-bg/white-text look (`var(--accent)`/
+    `var(--accent-ink)`, which are literal black/white per the core
+    grayscale rule) specifically for: all four "Começar" buttons
+    (Vocabulário tab, Frases tab, and their two Painel shortcuts) and the
+    selected state of the mode-select buttons (Fazer teste/Estudar
+    vocabulário/Ver lista) and the Direção/Mostrar/Foco segmented filters
+    on the Vocabulário and Frases tabs.
+  - Replaced with a plain outline look, still strictly grayscale (stays
+    within the PERMANENT "no accent hues" rule): selected/active state is
+    `background:var(--surface-2)` + `color:var(--ink)` + `border-color:
+    var(--ink)` (an outline rather than an inverted fill); the four
+    "Começar" buttons are `background:var(--surface)` with a `2px solid
+    var(--ink)` border.
+  - Scoped narrowly to those specific buttons/IDs — every other place
+    that still uses `--accent`/`--accent-ink` (other `.btn.primary`
+    buttons like "Salvar"/"Enviar", the book reader's mode toggle, the
+    progress page's vocab filter, subtabs, chat bubbles, book-list chips)
+    is untouched, since the user didn't ask to change those.
+  - The same outline look (not the black/white invert) was later also
+    used, by extension, for the brand-new "Terminações" tab's mode/filter
+    buttons and "Começar" (2026-12-07 entry below) — built that way from
+    the start, not retrofitted, matching the user's stated taste.
+
+- **2026-12-06 (same day, fifth round): reading position on Livros now
+  survives switching to another tab and back.**
+  - Bug: hiding the Livros view (`display:none`, same CSS toggle every
+    tab uses) shrinks the page's scrollable height, so the browser clamps
+    `window.scrollY` to 0 before the tab is even gone. Coming back to
+    Livros therefore always landed at the top, losing the reading spot.
+  - Fix: `switchView()` now captures `window.scrollY` just before leaving
+    the Livros view, but only when a book is actually open for reading
+    (not just sitting on the book list), and restores it (via
+    `requestAnimationFrame` + `window.scrollTo`) right after switching
+    back to Livros with that same book still open. No change to the
+    book's content/markup — purely a scroll-position fix, per "I want it
+    to be at the very same spot of the book that I left off, with no
+    change on the page from before I left."
+
+- **2026-12-06 (same day, sixth round): Assistente (the AI chat tab)
+  answers very briefly by default.**
+  - `buildGroundingContext()`'s instructions to the model now say,
+    explicitly: keep every answer to a sentence or two (or a short list
+    at most) by default, never pad with unrequested background/caveats/
+    follow-up explanation, and only go longer when the learner's own
+    message explicitly asks for more depth. Per "i just want very brief
+    answers all the time. i can always follow up with more questions
+    whenever i want there." Replaces the prior, weaker "keep answers
+    reasonably concise unless the learner asks for more depth" line.
+
+### 2026-12-07 — "Mudanças a fazer" batch (3 items) + new Terminações tab
+
+- **Buscar palavra (manual lookup) now translates exactly the form you
+  typed, and separately saves the infinitive.** Previously the AI call
+  normalized straight to the dictionary base form, so looking up a
+  conjugated word (e.g. "fui") showed the infinitive's meaning ("to go")
+  instead of the typed form's own meaning ("I went"). Now the AI returns
+  both a literal translation (preserving tense/person exactly as typed)
+  — which is what's displayed — and the dictionary base form + its own
+  meaning, shown as a secondary "Infinitivo: …" line only when it
+  differs. Saving still always stores the infinitive (`pt`/`en`), with
+  the literal form carried on `ptConjugated`/`enConjugated` (same fields
+  `vocabConjugatedHtml()` already renders as "Na frase: …" elsewhere),
+  per "it should translate exactly the conjugation typed in... when
+  saving... it should save the infinitive."
+- **New "Terminações" tab** (between Frases and Livros), for drilling the
+  regular verb-ending patterns directly, separate from the Vocabulário/
+  Frases practice:
+  - **"Ver cartões"**: browses the 9 tenses that have a regular -ar/-er/-ir
+    ending table (`State.conj.regularEndings`), one tense per card, each
+    showing the full eu/tu/nós/eles-elas-vocês × ar/er/ir grid (or a
+    single "Terminação" column for tenses like futureSimple/conditional/
+    futureSubjunctive whose ending doesn't branch by conjugation group),
+    with a "Próximo tempo →" button to advance (wraps back to the first
+    tense after the last).
+  - **"Fazer teste"**: a fill-in-the-blank quiz — each question shows the
+    target tense's name, an AI-generated English example sentence, and
+    its Portuguese translation with the one conjugated verb replaced by
+    "____"; the learner types just that verb form. Graded by exact
+    (accent-sensitive, case/punctuation-insensitive) string match against
+    the AI-provided answer — no extra AI grading call needed since the
+    answer is already known from generation. Results feed the same
+    tense/verb progress tracking (`recordAttempt`/`toggleFlag`/
+    `overrideLast`) as Frases, so Progresso and the weakest-tense/verb
+    stats include this practice too.
+  - **"Verbos" filter**: Sem irregulares / Irregulares / Misto — controls
+    which verb the quiz question is built around (regular verb picked
+    freely by the AI, a specific irregular verb from
+    `State.conj.irregularVerbs`, or a random mix). Has no effect on Cards
+    mode, since the ending tables are patterns, not tied to one verb.
+    Per "filters for irregulars, or without irregulars, or mixed."
+  - Same mode-select + filter + "Começar" structure as Vocabulário/
+    Frases, built with the grayscale-outline selected-state look from the
+    start (see 2026-12-06 fourth-round entry above), not the black/white
+    invert.
+- **The book reader's ☰ navigation menu now closes when you click
+  anywhere outside it** (previously only its own toggle button closed
+  it), via one page-level click listener set up once (not re-added every
+  time a book is opened) that hides `#book-nav-panel` on any click outside
+  `#book-nav-buttons`. Per "if I click off the menu into the main page, it
+  should close."
+- **That same ☰ menu panel now has a solid white background** (`#fff`,
+  with a border/shadow card look) instead of being transparent — its
+  buttons each already had their own background, but the panel itself
+  didn't, so book text showed through the gaps between them. Matches the
+  existing `.save-vocab-light`/`.popup-light` pattern in this same reading
+  UI of deliberately-white floating elements that don't follow the dark
+  theme, since they sit over book text that doesn't either.
+
+### 2026-12-07 — Terminações defaults + Painel shortcut
+
+- **Terminações default Verbos filter changed to "Sem irregulares"**
+  (was "Misto").
+- **Painel gets a "Terminações" section**, between Frases and Livros,
+  with its own "Começar" shortcut — same pattern as the Vocabulário/
+  Frases sections: reuses whatever mode (Ver cartões/Fazer teste) and
+  Verbos filter are currently set on the Terminações tab itself, via the
+  same shared `runEndingsStart()` the tab's own "Começar" calls.
+
+### 2026-12-07 — Terminações cards: examples, plus a data-accuracy fix
+
+- **Each Cards tense now shows an illustrative example sentence** (one
+  per tense, gaúcho dialect, written directly — not AI-generated, so it's
+  stable), right-aligned just under the tense-name header: the Portuguese
+  sentence, with its English translation beneath it. Per "add in
+  portuguese an example use of the tense in a sentence... along with the
+  english translation beneath it."
+- **Each Cards tense also now shows three fully-conjugated example
+  words** — one fixed verb per conjugation group (falar/-ar, comer/-er,
+  partir/-ir, chosen because none of the 9 regular tenses have any stem
+  change or spelling quirk for them), each conjugated across all four
+  persons, below the existing abstract ending table. Per "add three
+  example words, one for each type of word ending... conjugated with
+  each of the conjugations."
+- **Fixed a pre-existing data bug** in `imperativeAffirmative` found
+  while building the above: `data/conjugations.json` (and the matching
+  embedded copy in `index.html`) had the singular (tu/você) ending stored
+  at the "eu" array slot instead of the "tu" slot (e.g. `ar: ["e", null,
+  null, "em"]` instead of `ar: [null, "e", null, "em"]`), contradicting
+  both the personLabels convention every other tense follows and the
+  source `Regular conjugations.rtf` itself ("-e (você), -em (vocês/
+  eles/elas)" — only two forms, no eu/nós). This silently mislabeled
+  "eu"/"tu" on the Terminações Cards view since that feature launched
+  earlier today; fixed in both files per AGENTS.md's parsed-data note.
+- **Terminações quiz feedback now shows the English sentence again**
+  (it was only shown during the question, not after submitting), per
+  "when showing feedback after submitting the answer, show the english
+  translation of the sentence again."
+
+### 2026-12-07 — Terminações cards: example sentence placement/sizing fix
+
+- Moved the example sentence from right-aligned (floating in the header
+  row) to directly beneath the tense-name header, left-aligned, and sized
+  to match the conjugated-verb rows below (15px, same as
+  `.answer-compare`) instead of the smaller `.small` (13px) text. Per
+  "put that example sentence on each card right beneath the header...
+  make the font the same as the conjugated verbs below."
+
+### 2026-12-07 — Terminações cards: scroll to top on every card
+
+- `renderEndingsCard()` now calls `window.scrollTo(0, 0)` every time it
+  renders — the first card included — instead of leaving the page at
+  whatever scroll position the previous "Próximo tempo" click happened to
+  land on. Per "every time the cartoes page is loaded for a new card...
+  make sure the page is scrolled to the top... right now when i open the
+  cards it is scrolled to the bottom."
+
+### 2026-12-07 — Terminações cards: fix stray dash on mobile + example sentences now follow Verbos filter
+
+- **Mobile bug fixed**: the ending-table cells (e.g. "-amos") now have
+  `white-space:nowrap`. Without it, a narrow mobile column could line-
+  break right after the hyphen — a normal Unicode break opportunity —
+  stranding a "-" alone on its own line that looked like an unrelated
+  extra dash. Per "there are extra dashes... not corresponding to
+  anything."
+- **Cards example sentences now respect the Verbos filter**, which
+  previously only affected the quiz. Each tense now has two hand-written
+  example sentences — one built entirely from regular verbs, one built
+  around a genuinely irregular one (ir/ser/ter/fazer, matched to what's
+  actually irregular in that specific tense) — and the card shows the
+  one matching the current filter ("Sem irregulares"/"Irregulares"), or
+  picks randomly between the two each render when "Misto" is selected.
+  Per "have them only have regular verbs used... if sem irregulares
+  selected. if irregulars is selected, then use irregulars... if mixed
+  is selected, use mixed example verbs." This also caught and fixed a
+  few of the original "regular" example sentences that had accidentally
+  slipped in an irregular verb (e.g. "seja"/"era"/"tivesse"/"direi")
+  alongside the intended regular one.
+
+## Additional specs
+
+### 2026-12-07: Mudanças a fazer — case-insensitive grading, Cards prev/next, quiz review card
+- Case-insensitivity: Vocabulário and Terminações quizzes were already case-insensitive
+  (exact-match comparisons go through `normalize()`, which lowercases; the AI-grading
+  fallback in Vocabulário's `submitVocabAnswer()` already instructs the model to ignore
+  case). The one gap was Frases' AI-grading prompt in `submitSentenceAnswer()`, which
+  didn't say so explicitly — added "Ignore letter case entirely in every judgment above
+  — differences in uppercase/lowercase are never a mistake." to that prompt.
+- Terminações Cards: added a "← Tempo anterior" button alongside "Próximo tempo →" so
+  the learner can move either direction through the 9 tenses (both wrap around via
+  modulo). Removed the old "Recomeçar" label since navigation is now continuous both ways.
+- Terminações quiz feedback: the feedback screen (`renderEndingsFeedback()`) now also
+  shows the full tense card (endings table, example sentence, example conjugated words)
+  for the tense just quizzed, right below the answer comparison, so the learner can
+  review it in place. Shared the card-building markup into a new `buildEndingsCardHtml()`
+  helper used by both the Cards view and the quiz feedback view, so they stay in sync.
+
+### 2026-12-07: Terminações quiz — auto-retry on occasional "invalid_json" error
+- User reported seeing "Não foi possível gerar a frase agora (invalid_json)" sometimes
+  when taking Terminações quizzes — an intermittent case of the model returning
+  malformed JSON for the sentence-generation prompt in `nextEndingsQuestion()`.
+- Fixed by retrying the generation once automatically (silently, no error screen) when
+  the error code is specifically `invalid_json`; any other error, or a second
+  `invalid_json` in a row, still shows the existing "Tentar de novo" error card.
+- Note: Frases' sentence generation (`submitSentenceAnswer`'s sibling generator) has
+  the same unguarded `State.sample.json` call and could hit the same intermittent
+  error, but wasn't reported as a problem and wasn't touched here — scope was Terminações only, as reported.
+
+### 2026-12-07: Terminações quiz — fixed PT/EN sentence mismatch bug
+- User reported a quiz question where the shown "Inglês" translation didn't match the
+  Portuguese sentence being quizzed — it blended in an unrelated old sentence (likely
+  bleed from the "avoid repeating recent sentences" list passed into the generation
+  prompt) with the real translation tacked on as a parenthetical.
+- Tightened `nextEndingsQuestion()`'s generation prompt: the avoid-list is now described
+  explicitly as OLD sentences from earlier questions, not to be reused, translated, or
+  referenced; and "en" is now required to be ONLY the English translation of the one new
+  sentence — no extra clauses, no parenthetical additions, nothing from the avoid-list.
+
+### 2026-12-07: Terminações Cards — full irregular-verb coverage for the "Irregulares" filter
+- When the Verbos filter is "Irregulares", each tense card now shows:
+  1. The tense name with "(Irregulares)" in the header.
+  2. The existing example sentence (unchanged, one per tense).
+  3. EVERY irregular verb that has data for that tense (not just one representative) —
+     e.g. the "present" card now lists all 28 irregular verbs' present-tense forms, the
+     "futureSimple" card lists fazer/dizer/trazer/haver, etc. — under "Exemplos
+     conjugados (irregulares)". Per "across all irregular cards it should cover each
+     and every one of the irregulars across all the tenses." A tense with zero irregular
+     coverage (imperativeAffirmative) shows a note instead.
+  4. The regular -ar/-er/-ir endings table beneath, under a "Terminações regulares"
+     subheader, for reference.
+  "Sem irregulares" and "Misto" cards are unchanged (endings table + the 3 regular
+  ar/er/ir example words, as before).
+- Shared `buildEndingsCardHtml()` (used by both the Cards view and the quiz feedback
+  review card) now returns `{headerSuffix, exampleHtml, bodyHtml}` instead of three
+  separate html pieces, so both callers stay in sync automatically.
+- Data bug fix: `haver`'s forms are a single impersonal string per tense (e.g. "há"),
+  not a 4-person array like every other verb — the new irregular-verb listing renders
+  it as a single "impessoal" row instead of iterating 4 person slots.
+- Data bug fix: `fazer`, `dizer`, `trazer`, and `haver` had their future-tense forms
+  keyed as `"future"` in `irregularVerbs[].forms`, instead of `"futureSimple"` (the key
+  every other tense and `regularEndings` uses). This silently hid all four verbs from
+  anything doing `v.forms['futureSimple']` (the quiz's tense/verb picker, and this new
+  Cards feature) — fixed in both `data/conjugations.json` and the embedded copy in
+  `index.html`. Verified afterward that all 28 irregular verbs now surface under at
+  least one tense card.

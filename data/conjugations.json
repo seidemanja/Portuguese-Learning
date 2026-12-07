@@ -4,7 +4,7 @@
  "regularEndings": {
   "present": {"ar": ["o","a","amos","am"], "er": ["o","e","emos","em"], "ir": ["o","e","imos","em"]},
   "presentSubjunctive": {"ar": ["e","e","emos","em"], "er": ["a","a","amos","am"], "ir": ["a","a","amos","am"]},
-  "imperativeAffirmative": {"ar": ["e", null, null, "em"], "er": ["a", null, null, "am"], "ir": ["a", null, null, "am"], "note": "Addressed directly to tu/vocês only; no eu or nós form. Singular ending mirrors the present-subjunctive tu row."},
+  "imperativeAffirmative": {"ar": [null, "e", null, "em"], "er": [null, "a", null, "am"], "ir": [null, "a", null, "am"], "note": "Addressed directly to tu/vocês only; no eu or nós form. Singular ending mirrors the present-subjunctive tu row."},
   "preterite": {"ar": ["ei","ou","amos","aram"], "er": ["i","eu","emos","eram"], "ir": ["i","iu","imos","iram"]},
   "imperfect": {"ar": ["ava","ava","ávamos","avam"], "er": ["ia","ia","íamos","iam"], "ir": ["ia","ia","íamos","iam"]},
   "pastSubjunctive": {"ar": ["asse","asse","ássemos","assem"], "er": ["esse","esse","êssemos","essem"], "ir": ["isse","isse","íssemos","issem"]},
@@ -102,7 +102,7 @@
   {"infinitive": "fazer", "translation": "to make / to do", "forms": {
     "present": ["faço","faz","fazemos","fazem"],
     "preterite": ["fiz","fez","fizemos","fizeram"],
-    "future": ["farei","fará","faremos","farão"],
+    "futureSimple": ["farei","fará","faremos","farão"],
     "conditional": ["faria","faria","faríamos","fariam"],
     "presentSubjunctive": ["faça","faça","façamos","façam"],
     "pastSubjunctive": ["fizesse","fizesse","fizéssemos","fizessem"],
@@ -111,14 +111,14 @@
   {"infinitive": "dizer", "translation": "to say / to tell", "forms": {
     "present": ["digo","diz","dizemos","dizem"],
     "preterite": ["disse","disse","dissemos","disseram"],
-    "future": ["direi","dirá","diremos","dirão"],
+    "futureSimple": ["direi","dirá","diremos","dirão"],
     "conditional": ["diria","diria","diríamos","diriam"],
     "pastSubjunctive": ["dissesse","dissesse","disséssemos","dissessem"]
   }},
   {"infinitive": "trazer", "translation": "to bring", "forms": {
     "present": ["trago","traz","trazemos","trazem"],
     "preterite": ["trouxe","trouxe","trouxemos","trouxeram"],
-    "future": ["trarei","trará","traremos","trarão"],
+    "futureSimple": ["trarei","trará","traremos","trarão"],
     "conditional": ["traria","traria","traríamos","trariam"],
     "presentSubjunctive": ["traga","traga","tragamos","tragam"],
     "pastSubjunctive": ["trouxesse","trouxesse","trouxéssemos","trouxessem"],
@@ -155,7 +155,7 @@
     "preterite": ["vali","valeu","valemos","valeram"]
   }},
   {"infinitive": "haver", "translation": "to have / to exist (impersonal)", "impersonal": true, "forms": {
-    "present": "há", "preterite": "houve", "imperfect": "havia", "future": "haverá",
+    "present": "há", "preterite": "houve", "imperfect": "havia", "futureSimple": "haverá",
     "note": "Used almost only in the impersonal 3rd-person singular (há = there is, houve = there was, havia = there was/used to be, haverá = there will be)."
   }},
   {"infinitive": "perder", "translation": "to lose", "forms": {"present": ["perco","perde","perdemos","perdem"]}},
