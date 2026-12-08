@@ -331,6 +331,16 @@ details.customize[open] > summary:before{content:'▾';}
 .chat-bubble.user{align-self:flex-end; background:var(--accent); color:var(--accent-ink); border-bottom-right-radius:4px;}
 .chat-bubble.assistant{align-self:flex-start; background:var(--surface-2); color:var(--ink); border-bottom-left-radius:4px;}
 #chat-input{border-radius:9px; max-height:140px;}
+
+@media (max-width:720px){
+  #assistant-chat-card{height:calc(100dvh - 230px); min-height:280px;}
+  #chat-messages{padding-bottom:84px;}
+  #chat-input-row{
+    position:fixed; left:0; right:0; bottom:0; z-index:40;
+    background:var(--surface); box-shadow:0 -2px 10px rgba(0,0,0,.08);
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+}
 </style>
 </head>
 <body>
@@ -588,9 +598,9 @@ details.customize[open] > summary:before{content:'▾';}
           <button class="btn primary small" id="assistant-bio-save" style="margin-top:8px;">Salvar</button>
         </div>
       </details>
-      <div class="card" style="display:flex;flex-direction:column;height:60vh;min-height:420px;padding:0;overflow:hidden;">
+      <div class="card" id="assistant-chat-card" style="display:flex;flex-direction:column;height:60vh;min-height:420px;padding:0;overflow:hidden;">
         <div id="chat-messages" style="flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:12px;"></div>
-        <div style="border-top:1px solid var(--line);padding:12px;display:flex;gap:8px;align-items:flex-end;">
+        <div id="chat-input-row" style="border-top:1px solid var(--line);padding:12px;display:flex;gap:8px;align-items:flex-end;">
           <textarea id="chat-input" rows="1" placeholder="Escreva algo em português para o seu amigo…" style="flex:1;resize:none;"></textarea>
           <button class="btn primary" id="chat-send">Enviar</button>
         </div>

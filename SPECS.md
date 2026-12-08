@@ -1473,3 +1473,53 @@ building a new feature:
   added to the Progresso page's vocab list, alongside its existing
   Tudo/Dominado/Aprendendo/Errado/Novo/Marcado filter. New shared helper:
   `filterByPriority(pool, priority)`.
+
+### 2026-12-08: Vocab dedup + "=" cleanup; Assistente mobile sticky input
+
+- **Vocab dedup**: per the user's request to remove duplicate vocab
+  entries (same word appearing twice, singular/plural pairs, and
+  conjugated/infinitive pairs keeping the infinitive), ran an offline
+  analysis of the 1186-entry effective curated vocab list (`data/vocab.json`
+  with `vocabOverrides` applied):
+  - **89 curated-vocab entries deleted** via `vocabOverrides`
+    `{deleted:true}` docs (no edit to `data/vocab.json` itself, consistent
+    with the existing override-layer pattern) — 87 were same-spelling
+    duplicate entries (merged down to the entry with the fuller English
+    gloss), plus 2 were genuine plural duplicates (`aulas`→`aula`,
+    `Regras`→`regra`).
+  - **Conjugated-vs-infinitive check found no real duplicates to remove.**
+    A generated-conjugation search (regular -ar/-er/-ir patterns from
+    `data/conjugations.json` plus its irregular-verb list) turned up 43+
+    matches, but every one was a coincidental homonym between a verb
+    conjugation and an unrelated, independently-useful noun already in
+    the list (e.g. `prova`/"test" vs `provar`/"to prove", `conta`/"bill"
+    vs `contar`/"to tell", `passo`/"step" vs `passar`/"to pass") — none
+    were the same word appearing twice. Nothing was deleted for this
+    category.
+  - **Flagged, not touched** (same spelling, but different words/senses,
+    or a likely pre-existing translation slip — worth a manual look, not
+    an auto-merge): `a`/`à` (different grammatical words), `atrás` (v346
+    "behind" vs v1177 "before" — "atrás" normally means "behind", so
+    v1177's gloss may be wrong), `avisar` (v50 "to inform/notify" vs v601
+    "to see/catch sight of" — v601 looks like it may have been confused
+    with `avistar`), `plano` (v606 "flat" vs v769 "plan" — true
+    homonyms, not the same word), `prender` (v412 "to attach/fasten" vs
+    v1159 "to arrest" — related but distinct enough to keep separate).
+    `Qual`/`Quais`, `lugar`/`lugares`, `diverso`/`diversos`,
+    `Andar`/`andares`, `Graça`/`Graças` were considered for the
+    singular/plural pass and deliberately left alone (different senses
+    per form, not simple singular/plural of the same meaning).
+- **"=" cleanup**: deleted 6 `userVocab` entries (book
+  highlight-saves) whose `en` field was an `"X" = "Y"` gloss pair rather
+  than a plain definition, per "get rid of all terms and phrases from
+  the list that have an '=' in the english definition." None of the
+  curated `data/vocab.json`/`vocabOverrides` entries had `=` in `en`, so
+  only `userVocab` was affected.
+- **Assistente tab, mobile layout**: on screens ≤720px wide, `#chat-input-row`
+  (the textarea + Enviar button) is now `position:fixed` to the bottom
+  of the viewport (with `env(safe-area-inset-bottom)` padding), so it
+  never needs scrolling into view. `#chat-messages` gets bottom padding
+  so the fixed bar doesn't cover the last message, and the chat card's
+  height grows to `calc(100dvh - 230px)` on mobile so the scrollable
+  conversation area gets as much of the screen as possible. Desktop
+  layout (card height, in-flow input row) is unchanged.
