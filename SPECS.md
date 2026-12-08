@@ -1523,3 +1523,36 @@ building a new feature:
   height grows to `calc(100dvh - 230px)` on mobile so the scrollable
   conversation area gets as much of the screen as possible. Desktop
   layout (card height, in-flow input row) is unchanged.
+  **Superseded by the 2026-12-08 entry below** — the `position:fixed`
+  input-bar approach was replaced with a full scroll-lock layout.
+
+### 2026-12-08: Assistente page cleanup — intro paragraph removed, mobile scroll-lock, collapsible top nav
+
+- **Removed the intro paragraph** that sat directly under the
+  "Assistente" `<h1>` (the text explaining what the AI friend does) per
+  the user's request to get rid of it. The "Sobre mim" `<details>` block
+  right below it is unchanged.
+- **Mobile layout reworked from a fixed input bar to a full scroll-lock**:
+  on screens ≤720px wide, while the Assistente tab is open
+  (`body.is-assistant`, toggled by `switchView()`), the whole page stops
+  scrolling (`overflow:hidden` on `body`/`#app`/`main`) and only
+  `#chat-messages` scrolls internally. This replaces the earlier
+  `position:fixed`-input-bar approach above: now the `h1`, the "Sobre
+  mim" details, and the bottom `.row` (Limpar conversa / Parar) stay
+  `flex:none` at their natural height, and `#assistant-chat-card` is the
+  one `flex:1;min-height:0` child that fills all remaining vertical
+  space, with its own internal `#chat-messages` (flex:1;overflow-y:auto)
+  / `#chat-input-row` (flex:none, in-flow at the bottom of the card)
+  split. Desktop layout (card height `60vh`/`min-height:420px`) is
+  unchanged on wider screens. This behavior is scoped to the Assistente
+  tab only — switching to any other tab removes `body.is-assistant` and
+  the rest of the app's normal page-scroll behavior is untouched.
+- **Collapsible top nav on the Assistente page**: the Painel/Vocabulário/
+  Frases/… tab bar (`nav.tabs#tabnav`) is hidden by default whenever the
+  Assistente tab is active (desktop and mobile — not scoped to the
+  mobile media query), replaced by a small arrow-icon toggle button
+  (`#tabnav-toggle`, placed as a sibling of `nav.tabs` in `header.top`)
+  that expands/collapses it (`nav.tabs.expanded`). `switchView()` resets
+  the nav back to collapsed every time the Assistente view is entered
+  (not just on first load), so it's always collapsed-by-default on
+  arrival; the user can still expand it manually to switch tabs.
