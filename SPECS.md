@@ -1459,5 +1459,17 @@ building a new feature:
   exact wording. Stored as `priority` (1/2/3, or unset) on the same
   `progressVocab` doc the star/flag already lives on
   (`setVocabPriority()`), so it works for curated and user-added words
-  alike with no new collection. Not yet wired into any filter/sort — just
-  captured for now.
+  alike with no new collection.
+- **Priority filter, added same day**: a new "Prioridade" seg control
+  (Tudo/Core term/Good to know/Extra) now sits on the Vocabulário tab's
+  "Começar" setup, right under "Mostrar" — a pure setting like "Mostrar",
+  it doesn't launch anything by itself. It applies (intersected with
+  "Mostrar") to all three "Começar" modes (Fazer teste, Estudar
+  vocabulário, Ver lista), to the Painel's "Começar" shortcut (which
+  reuses the Vocabulário tab's settings), and is remembered on
+  `VocabSession.priorityFilter` so "Praticar de novo" keeps the same
+  priority filter, the same way it already kept "Mostrar". A matching
+  "Qualquer prioridade/Core term/Good to know/Extra" filter row was also
+  added to the Progresso page's vocab list, alongside its existing
+  Tudo/Dominado/Aprendendo/Errado/Novo/Marcado filter. New shared helper:
+  `filterByPriority(pool, priority)`.

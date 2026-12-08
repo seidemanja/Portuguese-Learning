@@ -237,7 +237,8 @@ details.customize[open] > summary:before{content:'▾';}
 }
 #vocab-setup .mode-btn[data-active="1"]{background:var(--surface-2); color:var(--ink); border-color:var(--ink);}
 #vocab-setup .mode-btn[data-active="1"] .muted{color:var(--ink); opacity:.75;}
-#vocab-direction button[data-active="1"], #vocab-status button[data-active="1"],
+#vocab-direction button[data-active="1"], #vocab-status button[data-active="1"], #vocab-priority button[data-active="1"],
+#progress-vocab-priority-filter button[data-active="1"],
 #sentence-direction button[data-active="1"], #sentence-focusmode button[data-active="1"]{
   background:var(--surface-2); color:var(--ink); border-color:var(--ink);
 }
@@ -411,6 +412,15 @@ details.customize[open] > summary:before{content:'▾';}
             <button data-val="wrong">Errado</button>
             <button data-val="flagged">Marcado</button>
             <button data-val="all">Tudo</button>
+          </div>
+        </div>
+        <div style="margin:14px 0;">
+          <label class="field">Prioridade</label>
+          <div class="seg" id="vocab-priority">
+            <button data-val="all" data-active="1">Tudo</button>
+            <button data-val="1">Core term</button>
+            <button data-val="2">Good to know</button>
+            <button data-val="3">Extra</button>
           </div>
         </div>
         <button class="btn primary block" id="vocab-start-custom" style="margin-top:4px;">Começar</button>
@@ -617,6 +627,12 @@ details.customize[open] > summary:before{content:'▾';}
           <button data-val="wrong">Errado</button>
           <button data-val="new">Novo</button>
           <button data-val="flagged">Marcado</button>
+        </div>
+        <div class="seg" id="progress-vocab-priority-filter" style="margin-bottom:12px;">
+          <button data-val="all" data-active="1">Qualquer prioridade</button>
+          <button data-val="1">Core term</button>
+          <button data-val="2">Good to know</button>
+          <button data-val="3">Extra</button>
         </div>
         <label class="field" style="margin-bottom:12px;">Livro
           <select id="progress-book-filter" style="margin-top:4px;"><option value="all">Todos</option></select>
@@ -8648,7 +8664,7 @@ function verbLabel(id){
 /* =====================================================================
    VOCAB QUIZ
 ===================================================================== */
-const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10, correct:0, current:null, currentDir:null, statusFilter:'mixed'};
+const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10, correct:0, current:null, currentDir:null, statusFilter:'mixed', priorityFilter:'all'};
 
 function vocabPoolFor(statusFilter){
   return allVocab().filter(v=>{
@@ -8657,6 +8673,16 @@ function vocabPoolFor(statusFilter){
     if(statusFilter==='all') return true;
     if(statusFilter==='flagged') return !!(doc && doc.flagged);
     return st === statusFilter;
+  });
+}
+// Intersects a vocab pool with the "Prioridade" setting (1/2/3, or 'all'
+// for no filter). Priority lives on the same progressVocab doc as the
+// star/flag, so an unset priority never matches a specific filter value.
+function filterByPriority(pool, priority){
+  if(!priority || priority === 'all') return pool;
+  return pool.filter(v=>{
+    const doc = State.progressVocab[v.id];
+    return !!(doc && String(doc.priority) === String(priority));
   });
 }
 
@@ -8730,9 +8756,11 @@ function renderStudyCard(){
 // steps through one card at a time; this shows everything at once.
 let vocabListFilter = 'all'; // book filter, chosen inside this view
 let vocabListStatusFilter = 'all'; // "Mostrar" status, carried over from Começar
-function startVocabListView(statusFilter){
+let vocabListPriorityFilter = 'all'; // "Prioridade", carried over from Começar
+function startVocabListView(statusFilter, priorityFilter){
   vocabListFilter = 'all';
   vocabListStatusFilter = statusFilter || 'all';
+  vocabListPriorityFilter = priorityFilter || 'all';
   document.getElementById('vocab-setup').style.display = 'none';
   document.getElementById('vocab-list-view').style.display = '';
   renderVocabListView();
@@ -8747,7 +8775,7 @@ function renderVocabListView(){
   const bookTitleById = {};
   State.vocabUser.forEach(v=>{ if(v.bookId && v.bookTitle) bookTitleById[v.bookId] = v.bookTitle; });
   const bookIds = Object.keys(bookTitleById);
-  const all = vocabListStatusFilter==='all' ? allVocab() : vocabPoolFor(vocabListStatusFilter);
+  const all = filterByPriority(vocabListStatusFilter==='all' ? allVocab() : vocabPoolFor(vocabListStatusFilter), vocabListPriorityFilter);
   const items = vocabListFilter==='all' ? all : all.filter(v=>v.bookId===vocabListFilter);
   const chips = [{key:'all', label:`Todos (${all.length})`}].concat(
     bookIds.map(id=>({key:id, label:`${bookTitleById[id]} (${all.filter(v=>v.bookId===id).length})`}))
@@ -8868,7 +8896,7 @@ document.getElementById('vocab-lookup-btn').addEventListener('click', startVocab
 // to allVocab() when the vocab list itself is empty. Per "do not repeat
 // words... until explicitly selecting that i want to review mistakes or
 // starred entries. or if i explicitly state that i want to review all."
-function startVocabPreset(key){
+function startVocabPreset(key, priority){
   const direction = document.querySelector('#vocab-direction button[data-active="1"]').dataset.val;
   let pool;
   if(key==='wrong') pool = vocabPoolFor('wrong');
@@ -8878,11 +8906,12 @@ function startVocabPreset(key){
     const wrong = vocabPoolFor('wrong'), learning = vocabPoolFor('learning'), fresh = vocabPoolFor('new');
     pool = shuffle(wrong).concat(shuffle(learning)).concat(shuffle(fresh)).concat(shuffle(vocabPoolFor('mastered')));
   }
+  pool = filterByPriority(pool, priority);
   if(!pool.length){
-    if(key==='mixed') pool = allVocab();
+    if(key==='mixed' && (!priority || priority==='all')) pool = allVocab();
     else { showBanner('Nada para revisar nessa categoria agora.'); return; }
   }
-  startVocabSession(pool, direction, key);
+  startVocabSession(pool, direction, key, priority);
 }
 function wireSeg(containerId){
   document.querySelectorAll('#'+containerId+' button').forEach(b=>{
@@ -8897,6 +8926,7 @@ wireSeg('vocab-direction');
 // anything by itself. Per "when clicking the mostrar options to change
 // them, i dont want that to start a quiz. it should just be a setting."
 wireSeg('vocab-status');
+wireSeg('vocab-priority');
 wireSeg('sentence-direction');
 // "Fazer teste" / "Estudar vocabulário" / "Ver lista" are mode selectors,
 // not launchers — clicking one just records which mode "Começar" should
@@ -8923,14 +8953,15 @@ document.querySelectorAll('#vocab-setup .mode-btn').forEach(b=>{
 function runVocabStart(){
   const status = document.querySelector('#vocab-status button[data-active="1"]').dataset.val;
   const direction = document.querySelector('#vocab-direction button[data-active="1"]').dataset.val;
-  if(vocabSetupMode==='list'){ startVocabListView(status); return; }
-  let pool = vocabPoolFor(status);
+  const priority = document.querySelector('#vocab-priority button[data-active="1"]').dataset.val;
+  if(vocabSetupMode==='list'){ startVocabListView(status, priority); return; }
+  let pool = filterByPriority(vocabPoolFor(status), priority);
   if(!pool.length){
-    if(status==='all') pool = allVocab();
+    if(status==='all' && (!priority || priority==='all')) pool = allVocab();
     else { showBanner('Nada para revisar nessa categoria agora.'); return; }
   }
   if(vocabSetupMode==='study') startVocabStudy(pool);
-  else startVocabSession(pool, direction, status);
+  else startVocabSession(pool, direction, status, priority);
 }
 document.getElementById('vocab-start-custom').addEventListener('click', runVocabStart);
 // Painel's own Vocabulário "Começar" — a shortcut to the same settings
@@ -8967,7 +8998,7 @@ document.querySelectorAll('#sentence-focusmode button').forEach(b=>{
   });
 });
 
-function startVocabSession(pool, direction, statusFilter){
+function startVocabSession(pool, direction, statusFilter, priorityFilter){
   VocabSession.active = true; VocabSession.pool = shuffle(pool).slice(0, Math.max(10, Math.min(pool.length, 15)));
   VocabSession.idx = 0; VocabSession.direction = direction; VocabSession.correct = 0;
   // Remembered so "Praticar de novo" on the end-of-session screen can
@@ -8977,6 +9008,7 @@ function startVocabSession(pool, direction, statusFilter){
   // repeats. Per "when I have novo selected... I expect to not see
   // repeated terms ACROSS quizzes."
   VocabSession.statusFilter = statusFilter || 'mixed';
+  VocabSession.priorityFilter = priorityFilter || 'all';
   document.getElementById('vocab-setup').style.display = 'none';
   document.getElementById('vocab-session').style.display = '';
   nextVocabQuestion();
@@ -8991,7 +9023,7 @@ function endVocabSession(){
       <button class="btn" id="vocab-exit">Voltar</button>
     </div>
   </div>`;
-  document.getElementById('vocab-again').addEventListener('click', ()=> startVocabPreset(VocabSession.statusFilter));
+  document.getElementById('vocab-again').addEventListener('click', ()=> startVocabPreset(VocabSession.statusFilter, VocabSession.priorityFilter));
   document.getElementById('vocab-exit').addEventListener('click', ()=> exitVocabSession());
 }
 function exitVocabSession(){
@@ -11064,12 +11096,21 @@ document.querySelectorAll('#view-books .subtabs button').forEach(b=>{
    PROGRESS VIEW
 ===================================================================== */
 let progressVocabFilter = 'all';
+let progressVocabPriorityFilter = 'all';
 let progressBookFilter = 'all';
 document.querySelectorAll('#progress-vocab-filter button').forEach(b=>{
   b.addEventListener('click', ()=>{
     document.querySelectorAll('#progress-vocab-filter button').forEach(x=>x.removeAttribute('data-active'));
     b.setAttribute('data-active','1');
     progressVocabFilter = b.dataset.val;
+    renderProgressVocabList();
+  });
+});
+document.querySelectorAll('#progress-vocab-priority-filter button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#progress-vocab-priority-filter button').forEach(x=>x.removeAttribute('data-active'));
+    b.setAttribute('data-active','1');
+    progressVocabPriorityFilter = b.dataset.val;
     renderProgressVocabList();
   });
 });
@@ -11091,6 +11132,7 @@ function renderProgressVocabList(){
     const doc = State.progressVocab[v.id];
     const st = doc ? computeStatus(doc) : 'new';
     if(progressBookFilter!=='all' && v.bookId !== progressBookFilter) return false;
+    if(progressVocabPriorityFilter!=='all' && String(doc&&doc.priority)!==progressVocabPriorityFilter) return false;
     if(progressVocabFilter==='all') return true;
     if(progressVocabFilter==='flagged') return !!(doc && doc.flagged);
     return st === progressVocabFilter;
