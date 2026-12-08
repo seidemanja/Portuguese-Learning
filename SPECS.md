@@ -1556,3 +1556,51 @@ building a new feature:
   the nav back to collapsed every time the Assistente view is entered
   (not just on first load), so it's always collapsed-by-default on
   arrival; the user can still expand it manually to switch tabs.
+
+### 2026-12-08: Vocab quiz — in-session word lookup panel; EN-cutoff fix; feedback log cleared
+
+- **New lookup panel during an active vocab quiz**, per "add ability to
+  look up a term in english or portuguese in the same pane as the vocab
+  quiz. keep that area small on desktop, like in the margin without moving
+  anything on the rest of the page... on mobile, add a button... open the
+  popup... close it when done and be right where i left off." A new
+  `#vocab-quiz-lookup` widget (sibling of `#vocab-session`, shown/hidden in
+  lockstep with it from `startVocabSession()`/`exitVocabSession()`) reuses
+  the exact same translate-and-optionally-save lookup already built for
+  Vocabulário's standalone "Buscar palavra" page — that logic was factored
+  out into a shared `performWordLookup(term, resultBox)` helper (scoped to
+  its `resultBox` param, not global ids, so both the full page and the quiz
+  panel can exist independently) so there's one lookup implementation, not
+  two.
+  - **Desktop:** always-visible small `position:fixed` card pinned to the
+    top-right margin (`.quiz-lookup-panel`, ~220px wide) the whole time a
+    quiz is active — fixed positioning means it never reflows or resizes
+    the quiz card underneath it.
+  - **Mobile (≤720px):** the fixed panel is hidden by default; a small
+    floating round button (`.quiz-lookup-toggle`, bottom-right) opens it as
+    a full-screen overlay with its own ✕ close button. Closing just hides
+    the overlay — the quiz session/state underneath was never touched, so
+    the learner is exactly where they left off.
+  - The panel/input/result are reset (`resetQuizLookup()`) each time a new
+    quiz session starts, so a leftover lookup from a previous session never
+    carries over.
+- **Fixed "Mudanças a fazer" item: vocab quiz English prompt was cut off at
+  the first "/"** — reported: "you are cutting off the English being shown
+  in the quiz at the first slash. Show all the English text." Root cause:
+  the quiz prompt/feedback/progress-list display code reused
+  `acceptedAnswers(item.en)[0]` (meant for grading — splitting a multi-sense
+  `en` field like "people / folks" into separate acceptable answers) to
+  *display* the prompt too, silently showing only the first sense. Added a
+  separate `fullEnText(text)` helper (strips parenthetical notes like
+  `acceptedAnswers()` does, but keeps the full slash-joined text intact) and
+  swapped it in everywhere the English field is *shown* to the user — the
+  vocab quiz prompt, the feedback screen's "Palavra testada" line, and the
+  Progresso vocab list's "correto: …" display — while `acceptedAnswers()`
+  itself is unchanged and still used for grading.
+- **Cleared both items from the `appFeedback` ("Mudanças a fazer") log**
+  after confirming each was actually done: the "AI friend" assistant
+  request (implemented earlier today — see the 2026-12-08 "Assistente
+  tab" entry above) and the EN-cutoff bug fixed in this same round above.
+  Per the project's standing feedback-log workflow (AGENTS.md): check each
+  item against what's actually implemented, act on anything not yet done,
+  then remove it from the db once confirmed — not a blind "clear the list."

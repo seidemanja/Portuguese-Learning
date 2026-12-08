@@ -261,6 +261,46 @@ details.customize[open] > summary:before{content:'▾';}
 }
 .lookup-corner-btn:hover{border-color:var(--ink-dim); color:var(--ink);}
 
+/* Vocab quiz lookup: a small fixed panel tucked in the right margin while a
+   quiz session is active, so it never shifts or resizes the quiz card below
+   it. On mobile there's no margin to tuck it into, so it collapses to a
+   small floating button that opens the same panel as a full overlay, with
+   its own close button, leaving the quiz exactly where it was underneath.
+   Visibility of the whole widget is toggled in JS alongside #vocab-session
+   (shown only during an actual quiz, not quiz setup/study/list). */
+.quiz-lookup-toggle{
+  display:none; position:fixed; right:16px; bottom:16px; z-index:35;
+  width:46px; height:46px; border-radius:50%; border:1px solid var(--line);
+  background:var(--surface); color:var(--ink); font-size:19px; cursor:pointer;
+  align-items:center; justify-content:center; box-shadow:0 2px 10px rgba(0,0,0,.18);
+}
+.quiz-lookup-panel{
+  position:fixed; top:84px; right:16px; width:220px; z-index:34;
+  background:var(--surface); border:1px solid var(--line); border-radius:12px;
+  padding:12px; box-shadow:0 2px 14px rgba(0,0,0,.12); max-height:70vh; overflow-y:auto;
+}
+.quiz-lookup-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;}
+.quiz-lookup-head h3{margin:0; font-size:13px; font-weight:700;}
+.quiz-lookup-close{
+  display:none; background:none; border:none; color:var(--ink-dim); font-size:15px; cursor:pointer; padding:2px 4px;
+}
+.quiz-lookup-panel input{width:100%; font-size:13px; padding:6px 8px; margin-bottom:6px; box-sizing:border-box;}
+.quiz-lookup-panel .btn{font-size:12.5px; padding:5px 10px;}
+.quiz-lookup-result{margin-top:8px; font-size:12.5px;}
+
+@media (max-width:720px){
+  .quiz-lookup-toggle{display:flex;}
+  .quiz-lookup-panel{
+    display:none; top:0; left:0; right:0; bottom:0; width:auto;
+    max-height:none; border-radius:0; padding:20px 16px 24px; box-shadow:none;
+  }
+  .quiz-lookup-panel.open{display:block;}
+  .quiz-lookup-close{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:30px; height:30px; border:1px solid var(--line); border-radius:8px;
+  }
+}
+
 /* news */
 .article-body{
   font-family:var(--font-display); font-size:18px; line-height:1.7; white-space:pre-wrap;
@@ -451,6 +491,18 @@ body.is-assistant nav.tabs.expanded{display:flex;}
         <button class="btn primary block" id="vocab-start-custom" style="margin-top:4px;">Começar</button>
       </div>
       <div id="vocab-session" style="display:none;"></div>
+      <div id="vocab-quiz-lookup" style="display:none;">
+        <button class="quiz-lookup-toggle" id="quiz-lookup-toggle" aria-label="Buscar palavra" title="Buscar palavra">🔎</button>
+        <div class="quiz-lookup-panel" id="quiz-lookup-panel">
+          <div class="quiz-lookup-head">
+            <h3>Buscar palavra</h3>
+            <button class="quiz-lookup-close" id="quiz-lookup-close" aria-label="Fechar">✕</button>
+          </div>
+          <input type="text" id="quiz-lookup-input" placeholder="pt ou en" autocomplete="off">
+          <button class="btn primary small block" id="quiz-lookup-go">Traduzir</button>
+          <div class="quiz-lookup-result" id="quiz-lookup-result"></div>
+        </div>
+      </div>
       <div id="vocab-study" style="display:none;"></div>
       <div id="vocab-list-view" style="display:none;"></div>
       <div id="vocab-lookup-view" style="display:none;"></div>
@@ -8327,6 +8379,15 @@ function normalize(s){
 function acceptedAnswers(text){
   return String(text||'').split('/').map(s => s.replace(/\([^)]*\)/g,'').trim()).filter(Boolean);
 }
+// Full English text for display (quiz prompt, feedback, progress list) —
+// strips parenthetical notes like acceptedAnswers() does, but keeps every
+// slash-separated sense together instead of splitting and showing only the
+// first ("people/folks" must show as "people/folks", not just "people").
+// acceptedAnswers() itself is unchanged and still used for grading, where
+// each slash-separated sense should be accepted as its own correct answer.
+function fullEnText(text){
+  return String(text||'').replace(/\([^)]*\)/g,'').trim();
+}
 function escapeHtml(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
@@ -8844,6 +8905,61 @@ function exitVocabLookup(){
   document.getElementById('vocab-setup').style.display = '';
   document.getElementById('vocab-lookup-view').style.display = 'none';
 }
+// Shared lookup call used by both the full-page "Buscar palavra" view and
+// the small quiz-pane lookup panel below — scoped to resultBox (not global
+// ids) so both can exist/run independently without colliding.
+async function performWordLookup(term, resultBox){
+  term = (term||'').trim();
+  if(!term) return;
+  if(!State.sample || State.sampleDenied){ resultBox.innerHTML = '<p class="small muted">IA indisponível agora.</p>'; return; }
+  resultBox.innerHTML = '<span class="thinking">Traduzindo…</span>';
+  try{
+    // The translation shown must match exactly what was typed (preserving
+    // conjugation/tense), per "it should translate exactly the conjugation
+    // typed in" — but saving always normalizes to the infinitive, same as
+    // every other vocab-save path in the app, per "when saving... it
+    // should save the infinitive."
+    const res = await State.sample.json(
+      `A Brazilian Portuguese learner (studying the Rio Grande do Sul / gaúcho dialect, which uses "tu" and never `+
+      `"você") typed "${term}", which may be in Portuguese or in English — detect which, and detect whether it's `+
+      `already a conjugated/inflected form rather than a dictionary base form. Give TWO things: `+
+      `1) The literal translation of "${term}" EXACTLY as typed — if it's conjugated, preserve that exact tense/`+
+      `person/conjugation in the translation, do NOT normalize to the infinitive here (e.g. "fui" → "I went", `+
+      `not "to go"; "I went" → the matching Portuguese conjugated form, not the infinitive). `+
+      `2) Separately, the dictionary base form (the infinitive, if it's a verb; otherwise same as the literal `+
+      `form) in Portuguese, and its own concise English meaning. `+
+      `Reply with ONLY JSON: {"literalPt": "Portuguese form matching exactly what was typed", `+
+      `"literalEn": "English meaning of that exact form", "basePt": "Portuguese dictionary base form (infinitive `+
+      `if a verb)", "baseEn": "concise English meaning of the base form"}`,
+      {modelTier:'quick'}
+    );
+    if(!res || !res.literalPt){ resultBox.innerHTML = '<p class="small muted">Não foi possível traduzir.</p>'; return; }
+    const basePt = res.basePt || res.literalPt;
+    const baseEn = res.baseEn || res.literalEn || '';
+    const differs = normalize(basePt) !== normalize(res.literalPt);
+    const already = vocabByPt(basePt);
+    resultBox.innerHTML = `
+      <div class="answer-compare">
+        <div class="ans-row"><span class="k">Português</span><span>${escapeHtml(res.literalPt)}</span></div>
+        <div class="ans-row"><span class="k">Inglês</span><span>${escapeHtml(res.literalEn||'')}</span></div>
+      </div>
+      ${differs ? `<p class="small muted" style="margin-top:6px;">Infinitivo: ${escapeHtml(basePt)} — ${escapeHtml(baseEn)}</p>` : ''}
+      ${already ? `<p class="small muted" style="margin-top:10px;">Já está no vocabulário.</p>`
+                 : `<button class="save-vocab-light vocab-lookup-save-btn">Salvar no vocabulário</button>`}`;
+    const saveBtn = resultBox.querySelector('.vocab-lookup-save-btn');
+    if(saveBtn) saveBtn.addEventListener('click', async ()=>{
+      saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
+      if(vocabByPt(basePt)){ saveBtn.textContent = 'Já estava salvo.'; return; }
+      const item = {id: uid('u'), pt: basePt, en: baseEn || '(sem tradução)', type:'word', source:'manual-lookup',
+        ptConjugated: differs ? res.literalPt : '', enConjugated: differs ? (res.literalEn||'') : ''};
+      State.vocabUser.push(item);
+      if(State.db){ try{ await State.db.collection('userVocab').doc(item.id).set(item); }catch(e){ console.warn(e); } }
+      saveBtn.textContent = `"${basePt}" salvo!`;
+    });
+  }catch(e){
+    resultBox.innerHTML = '<p class="small muted">Não foi possível traduzir agora.</p>';
+  }
+}
 function renderVocabLookupView(){
   const wrap = document.getElementById('vocab-lookup-view');
   wrap.innerHTML = `
@@ -8862,63 +8978,38 @@ function renderVocabLookupView(){
   document.getElementById('vocab-lookup-back').addEventListener('click', exitVocabLookup);
   const input = document.getElementById('vocab-lookup-input');
   const resultBox = document.getElementById('vocab-lookup-result');
-  const go = async ()=>{
-    const term = input.value.trim();
-    if(!term) return;
-    if(!State.sample || State.sampleDenied){ resultBox.innerHTML = '<p class="small muted">IA indisponível agora.</p>'; return; }
-    resultBox.innerHTML = '<span class="thinking">Traduzindo…</span>';
-    try{
-      // The translation shown must match exactly what was typed (preserving
-      // conjugation/tense), per "it should translate exactly the conjugation
-      // typed in" — but saving always normalizes to the infinitive, same as
-      // every other vocab-save path in the app, per "when saving... it
-      // should save the infinitive."
-      const res = await State.sample.json(
-        `A Brazilian Portuguese learner (studying the Rio Grande do Sul / gaúcho dialect, which uses "tu" and never `+
-        `"você") typed "${term}", which may be in Portuguese or in English — detect which, and detect whether it's `+
-        `already a conjugated/inflected form rather than a dictionary base form. Give TWO things: `+
-        `1) The literal translation of "${term}" EXACTLY as typed — if it's conjugated, preserve that exact tense/`+
-        `person/conjugation in the translation, do NOT normalize to the infinitive here (e.g. "fui" → "I went", `+
-        `not "to go"; "I went" → the matching Portuguese conjugated form, not the infinitive). `+
-        `2) Separately, the dictionary base form (the infinitive, if it's a verb; otherwise same as the literal `+
-        `form) in Portuguese, and its own concise English meaning. `+
-        `Reply with ONLY JSON: {"literalPt": "Portuguese form matching exactly what was typed", `+
-        `"literalEn": "English meaning of that exact form", "basePt": "Portuguese dictionary base form (infinitive `+
-        `if a verb)", "baseEn": "concise English meaning of the base form"}`,
-        {modelTier:'quick'}
-      );
-      if(!res || !res.literalPt){ resultBox.innerHTML = '<p class="small muted">Não foi possível traduzir.</p>'; return; }
-      const basePt = res.basePt || res.literalPt;
-      const baseEn = res.baseEn || res.literalEn || '';
-      const differs = normalize(basePt) !== normalize(res.literalPt);
-      const already = vocabByPt(basePt);
-      resultBox.innerHTML = `
-        <div class="answer-compare">
-          <div class="ans-row"><span class="k">Português</span><span>${escapeHtml(res.literalPt)}</span></div>
-          <div class="ans-row"><span class="k">Inglês</span><span>${escapeHtml(res.literalEn||'')}</span></div>
-        </div>
-        ${differs ? `<p class="small muted" style="margin-top:6px;">Infinitivo: ${escapeHtml(basePt)} — ${escapeHtml(baseEn)}</p>` : ''}
-        ${already ? `<p class="small muted" style="margin-top:10px;">Já está no vocabulário.</p>`
-                   : `<button class="save-vocab-light" id="vocab-lookup-save">Salvar no vocabulário</button>`}`;
-      const saveBtn = document.getElementById('vocab-lookup-save');
-      if(saveBtn) saveBtn.addEventListener('click', async ()=>{
-        saveBtn.disabled = true; saveBtn.textContent = 'Salvando…';
-        if(vocabByPt(basePt)){ saveBtn.textContent = 'Já estava salvo.'; return; }
-        const item = {id: uid('u'), pt: basePt, en: baseEn || '(sem tradução)', type:'word', source:'manual-lookup',
-          ptConjugated: differs ? res.literalPt : '', enConjugated: differs ? (res.literalEn||'') : ''};
-        State.vocabUser.push(item);
-        if(State.db){ try{ await State.db.collection('userVocab').doc(item.id).set(item); }catch(e){ console.warn(e); } }
-        saveBtn.textContent = `"${basePt}" salvo!`;
-      });
-    }catch(e){
-      resultBox.innerHTML = '<p class="small muted">Não foi possível traduzir agora.</p>';
-    }
-  };
+  const go = ()=> performWordLookup(input.value, resultBox);
   document.getElementById('vocab-lookup-go').addEventListener('click', go);
   input.addEventListener('keydown', e=>{ if(e.key==='Enter') go(); });
   input.focus();
 }
 document.getElementById('vocab-lookup-btn').addEventListener('click', startVocabLookup);
+
+// Vocab-quiz lookup panel: lets the learner look up an unrelated term
+// without leaving/losing the quiz. Desktop keeps it open as a small fixed
+// panel in the margin the whole time a quiz is active (never reflows the
+// quiz card below it); mobile shows only a floating button that opens the
+// same panel as a full overlay, closing back to exactly where the quiz was.
+// Visibility is wired into startVocabSession()/exitVocabSession(), not here.
+function resetQuizLookup(){
+  document.getElementById('quiz-lookup-panel').classList.remove('open');
+  document.getElementById('quiz-lookup-input').value = '';
+  document.getElementById('quiz-lookup-result').innerHTML = '';
+}
+(function(){
+  const input = document.getElementById('quiz-lookup-input');
+  const resultBox = document.getElementById('quiz-lookup-result');
+  const go = ()=> performWordLookup(input.value, resultBox);
+  document.getElementById('quiz-lookup-go').addEventListener('click', go);
+  input.addEventListener('keydown', e=>{ if(e.key==='Enter') go(); });
+  document.getElementById('quiz-lookup-toggle').addEventListener('click', ()=>{
+    document.getElementById('quiz-lookup-panel').classList.add('open');
+    input.focus();
+  });
+  document.getElementById('quiz-lookup-close').addEventListener('click', ()=>{
+    document.getElementById('quiz-lookup-panel').classList.remove('open');
+  });
+})();
 
 // "wrong"/"new"/"flagged" are explicit, narrow review categories — if one is
 // empty, that's a real "nothing to review here" state, not a cue to quietly
@@ -9042,6 +9133,8 @@ function startVocabSession(pool, direction, statusFilter, priorityFilter){
   VocabSession.priorityFilter = priorityFilter || 'all';
   document.getElementById('vocab-setup').style.display = 'none';
   document.getElementById('vocab-session').style.display = '';
+  resetQuizLookup();
+  document.getElementById('vocab-quiz-lookup').style.display = '';
   nextVocabQuestion();
 }
 function endVocabSession(){
@@ -9061,6 +9154,8 @@ function exitVocabSession(){
   VocabSession.active = false;
   document.getElementById('vocab-setup').style.display = '';
   document.getElementById('vocab-session').style.display = 'none';
+  document.getElementById('vocab-quiz-lookup').style.display = 'none';
+  resetQuizLookup();
 }
 
 function nextVocabQuestion(){
@@ -9069,7 +9164,7 @@ function nextVocabQuestion(){
   let dir = VocabSession.direction;
   if(dir==='mixed') dir = Math.random()<0.5 ? 'pt-en' : 'en-pt';
   VocabSession.current = item; VocabSession.currentDir = dir;
-  const promptText = dir==='pt-en' ? item.pt : acceptedAnswers(item.en)[0];
+  const promptText = dir==='pt-en' ? item.pt : fullEnText(item.en);
   const sess = document.getElementById('vocab-session');
   const pct = Math.round(100*VocabSession.idx/VocabSession.pool.length);
   sess.innerHTML = `
@@ -9210,7 +9305,7 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
   const sess = document.getElementById('vocab-session');
   const doc = State.progressVocab[item.id];
   const reason = VocabSession._aiReason; VocabSession._aiReason = null;
-  const promptText = dir==='pt-en' ? item.pt : acceptedAnswers(item.en)[0];
+  const promptText = dir==='pt-en' ? item.pt : fullEnText(item.en);
   sess.innerHTML = `
     <div class="card">
       <div class="verdict ${verdict?'correct':'incorrect'}">
@@ -11182,10 +11277,10 @@ function renderProgressVocabList(){
     const last = (doc.recent||[])[0];
     let attemptLine = '';
     if(last && !last.dontKnow && last.userAnswer !== undefined){
-      const correctFor = last.direction==='pt-en' ? acceptedAnswers(v.en)[0] : v.pt;
+      const correctFor = last.direction==='pt-en' ? fullEnText(v.en) : v.pt;
       attemptLine = `<div class="small" style="margin-top:2px;">Você digitou: "${escapeHtml(last.userAnswer||'')}" ${last.correct?'✓':'→ correto: "'+escapeHtml(correctFor)+'"'}</div>`;
     } else if(last && last.dontKnow){
-      attemptLine = `<div class="small muted" style="margin-top:2px;">Marcado como "não sei" — correto: "${escapeHtml(last.direction==='pt-en'?acceptedAnswers(v.en)[0]:v.pt)}"</div>`;
+      attemptLine = `<div class="small muted" style="margin-top:2px;">Marcado como "não sei" — correto: "${escapeHtml(last.direction==='pt-en'?fullEnText(v.en):v.pt)}"</div>`;
     }
     return `<div class="item-row">
       <div class="main"><div class="pt">${escapeHtml(v.pt)}</div><div class="en">${escapeHtml(v.en)}</div>${attemptLine}</div>
