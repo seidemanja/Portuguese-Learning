@@ -8153,6 +8153,7 @@ const State = {
   feedback: [],           // [{id, text, ts}] — app change requests the user jots down for Claude Code to read later
   books: {},              // id -> {id, title, createdAt, updatedAt}
   bookPages: {},          // id -> {id, bookId, pageNumber, order, text, addedAt} — order is the book's reading sequence
+  vocabOverrides: {},     // id -> {pt?, en?, deleted?} — per-word edits/deletes applied to the curated vocabStatic list
 };
 
 function allVocab(){ return State.vocabStatic.concat(State.vocabUser); }
@@ -8182,6 +8183,30 @@ async function editUserVocabItem(id, patch){
   const next = State.vocabUser[idx];
   if(State.db){ try{ await State.db.collection('userVocab').doc(id).set(next); }catch(e){ console.warn(e); } }
   return next;
+}
+// Edit/delete for ANY vocab word (curated source-file vocab included), used
+// by the vocab quiz feedback page — per "those abilities should always be
+// there on the feedback page." A user-added word goes through the existing
+// userVocab path above; a curated word instead gets a persisted override
+// (vocabOverrides/<id>) applied to State.vocabStatic on every load, since
+// the curated list itself is never rewritten in-app.
+async function deleteVocabItem(id){
+  if(isUserVocabId(id)) return deleteUserVocabItem(id);
+  const idx = State.vocabStatic.findIndex(v => v.id === id);
+  if(idx === -1) return false;
+  State.vocabStatic.splice(idx, 1);
+  State.vocabOverrides[id] = Object.assign({}, State.vocabOverrides[id], {deleted:true});
+  if(State.db){ try{ await State.db.collection('vocabOverrides').doc(id).set(State.vocabOverrides[id]); }catch(e){ console.warn(e); } }
+  return true;
+}
+async function editVocabItem(id, patch){
+  if(isUserVocabId(id)) return editUserVocabItem(id, patch);
+  const item = State.vocabStatic.find(v => v.id === id);
+  if(!item) return null;
+  Object.assign(item, patch);
+  State.vocabOverrides[id] = Object.assign({}, State.vocabOverrides[id], patch);
+  if(State.db){ try{ await State.db.collection('vocabOverrides').doc(id).set(State.vocabOverrides[id]); }catch(e){ console.warn(e); } }
+  return item;
 }
 // Shared row renderer for a vocab item with inline Editar/Excluir controls
 // (shown only for user-added items — not the curated source-file vocab).
@@ -8390,7 +8415,7 @@ async function bootstrapCapabilities(){
 
 async function loadAllProgress(){
   try{
-    const [vq, tq, vrq, uvq, naq, nhq, veq, fq, bkq, bpq] = await Promise.all([
+    const [vq, tq, vrq, uvq, naq, nhq, veq, fq, bkq, bpq, voq] = await Promise.all([
       State.db.collection('progressVocab').limit(1000).get(),
       State.db.collection('progressTense').limit(200).get(),
       State.db.collection('progressVerb').limit(200).get(),
@@ -8401,6 +8426,7 @@ async function loadAllProgress(){
       State.db.collection('appFeedback').limit(200).get(),
       State.db.collection('books').limit(200).get(),
       State.db.collection('bookPages').limit(1000).get(),
+      State.db.collection('vocabOverrides').limit(1000).get(),
     ]);
     vq.docs.forEach(d => State.progressVocab[d.id] = d.data());
     tq.docs.forEach(d => State.progressTense[d.id] = d.data());
@@ -8412,6 +8438,18 @@ async function loadAllProgress(){
     State.feedback = fq.docs.map(d => Object.assign({id:d.id}, d.data())).sort((a,b)=> (b.ts||'').localeCompare(a.ts||''));
     bkq.docs.forEach(d => State.books[d.id] = d.data());
     bpq.docs.forEach(d => State.bookPages[d.id] = d.data());
+    voq.docs.forEach(d => State.vocabOverrides[d.id] = d.data());
+    // Apply saved per-word overrides (edits/deletes made from the vocab quiz
+    // feedback page) to the curated static vocab list, already loaded by
+    // loadData() before this function runs — a deletion drops the word for
+    // this session, an edit patches its pt/en in place.
+    State.vocabStatic = State.vocabStatic.filter(v => {
+      const ov = State.vocabOverrides[v.id];
+      if(!ov) return true;
+      if(ov.deleted) return false;
+      Object.assign(v, ov);
+      return true;
+    });
   }catch(e){
     console.warn('progress load failed', e);
     showBanner('Não foi possível carregar seu progresso salvo agora. Tente recarregar a página.', true);
@@ -8546,7 +8584,7 @@ function verbLabel(id){
 /* =====================================================================
    VOCAB QUIZ
 ===================================================================== */
-const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10, correct:0, current:null, currentDir:null};
+const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10, correct:0, current:null, currentDir:null, statusFilter:'mixed'};
 
 function vocabPoolFor(statusFilter){
   return allVocab().filter(v=>{
@@ -8780,7 +8818,7 @@ function startVocabPreset(key){
     if(key==='mixed') pool = allVocab();
     else { showBanner('Nada para revisar nessa categoria agora.'); return; }
   }
-  startVocabSession(pool, direction);
+  startVocabSession(pool, direction, key);
 }
 function wireSeg(containerId){
   document.querySelectorAll('#'+containerId+' button').forEach(b=>{
@@ -8828,7 +8866,7 @@ function runVocabStart(){
     else { showBanner('Nada para revisar nessa categoria agora.'); return; }
   }
   if(vocabSetupMode==='study') startVocabStudy(pool);
-  else startVocabSession(pool, direction);
+  else startVocabSession(pool, direction, status);
 }
 document.getElementById('vocab-start-custom').addEventListener('click', runVocabStart);
 // Painel's own Vocabulário "Começar" — a shortcut to the same settings
@@ -8865,9 +8903,16 @@ document.querySelectorAll('#sentence-focusmode button').forEach(b=>{
   });
 });
 
-function startVocabSession(pool, direction){
+function startVocabSession(pool, direction, statusFilter){
   VocabSession.active = true; VocabSession.pool = shuffle(pool).slice(0, Math.max(10, Math.min(pool.length, 15)));
   VocabSession.idx = 0; VocabSession.direction = direction; VocabSession.correct = 0;
+  // Remembered so "Praticar de novo" on the end-of-session screen can
+  // re-run the SAME filter instead of silently switching to "mixed" —
+  // that switch was why a "novo"-only session, once continued, started
+  // surfacing already-seen (now wrong/learning) words that looked like
+  // repeats. Per "when I have novo selected... I expect to not see
+  // repeated terms ACROSS quizzes."
+  VocabSession.statusFilter = statusFilter || 'mixed';
   document.getElementById('vocab-setup').style.display = 'none';
   document.getElementById('vocab-session').style.display = '';
   nextVocabQuestion();
@@ -8882,7 +8927,7 @@ function endVocabSession(){
       <button class="btn" id="vocab-exit">Voltar</button>
     </div>
   </div>`;
-  document.getElementById('vocab-again').addEventListener('click', ()=> startVocabPreset('mixed'));
+  document.getElementById('vocab-again').addEventListener('click', ()=> startVocabPreset(VocabSession.statusFilter));
   document.getElementById('vocab-exit').addEventListener('click', ()=> exitVocabSession());
 }
 function exitVocabSession(){
@@ -9007,24 +9052,29 @@ async function submitVocabAnswer(answer, dontKnow){
   }
   const rec = await recordAttempt('vocab', item.id, verdict, {direction:dir, userAnswer:answer, dontKnow:!!dontKnow});
   renderVocabFeedback(item, dir, answer, verdict, method, accepted);
-  fillVocabExampleBox(item);
+  fillVocabExampleBox(item, undefined, false);
 }
 
-function renderExampleContent(ex){
-  return `<div class="t">Raiz latina</div>`+
-    `<div style="margin-bottom:10px;">${escapeHtml(ex.root||'—')}${ex.rootMeaning?' — '+escapeHtml(ex.rootMeaning):''}</div>`+
+function renderExampleContent(ex, showRoot){
+  // showRoot defaults to true (Estudar vocabulário still shows the Latin
+  // root); the vocab quiz feedback page passes showRoot=false. Per "Get
+  // rid of the roots shown in vocab quiz feedback."
+  const rootHtml = showRoot===false ? '' :
+    `<div class="t">Raiz latina</div>`+
+    `<div style="margin-bottom:10px;">${escapeHtml(ex.root||'—')}${ex.rootMeaning?' — '+escapeHtml(ex.rootMeaning):''}</div>`;
+  return rootHtml+
     `<div class="t">Exemplo de uso (verbo conjugado na frase)</div>`+
     `"${escapeHtml(ex.pt)}"<div class="small muted" style="margin-top:4px;">${escapeHtml(ex.en||'')}</div>`;
 }
 
-function fillVocabExampleBox(item, boxId){
+function fillVocabExampleBox(item, boxId, showRoot){
   const box = document.getElementById(boxId || 'vocab-example');
   if(!box) return;
   const cached = State.vocabExamples[item.id];
-  if(cached && cached.root !== undefined){ box.innerHTML = renderExampleContent(cached); box.dataset.exPt = cached.pt || ''; return; }
+  if(cached && cached.root !== undefined){ box.innerHTML = renderExampleContent(cached, showRoot); box.dataset.exPt = cached.pt || ''; return; }
   ensureVocabExample(item).then(ex=>{
     if(!box.isConnected) return; // moved on to the next question already
-    if(ex){ box.innerHTML = renderExampleContent(ex); box.dataset.exPt = ex.pt || ''; }
+    if(ex){ box.innerHTML = renderExampleContent(ex, showRoot); box.dataset.exPt = ex.pt || ''; }
     else box.remove();
   });
 }
@@ -9048,13 +9098,13 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
         <div class="ans-row"><span class="k">Resposta correta</span><span>${escapeHtml(accepted.join(' / '))}</span></div>
         ${reason?`<div class="ans-row"><span class="k">Nota</span><span class="muted small">${escapeHtml(reason)}</span></div>`:''}
       </div>
-      ${(State.sample && !State.sampleDenied) ? `<div class="example-box" id="vocab-example"><div class="t">Raiz latina e exemplo</div><div class="small muted">Carregando…</div></div>` : ''}
+      ${(State.sample && !State.sampleDenied) ? `<div class="example-box" id="vocab-example"><div class="t">Exemplo</div><div class="small muted">Carregando…</div></div>` : ''}
       ${!verdict ? `<button class="btn ghost small" id="vocab-override">Marcar como correto mesmo assim</button>` : ''}
-      ${isUserVocabId(item.id) ? `<div class="row" style="gap:8px;margin-top:8px;">
+      <div class="row" style="gap:8px;margin-top:8px;">
         <button class="btn ghost small" id="vocab-fb-edit">Editar palavra</button>
         <button class="btn ghost small" id="vocab-fb-delete">Excluir palavra</button>
       </div>
-      <div id="vocab-fb-edit-area" style="display:none;margin-top:8px;"></div>` : ''}
+      <div id="vocab-fb-edit-area" style="display:none;margin-top:8px;"></div>
       <div class="note-box">
         <label class="field">Adicionar nota (para lembrar da próxima vez)</label>
         <textarea id="vocab-note" rows="2" placeholder="ex.: lembrar com a palavra em espanhol…">${(doc&&doc.notes&&doc.notes.length)?escapeHtml(doc.notes[doc.notes.length-1].text):''}</textarea>
@@ -9089,7 +9139,7 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
   });
   const fbDelete = document.getElementById('vocab-fb-delete');
   if(fbDelete) fbDelete.addEventListener('click', async ()=>{
-    await deleteUserVocabItem(item.id);
+    await deleteVocabItem(item.id);
     document.getElementById('vocab-fb-edit').remove();
     fbDelete.remove();
     document.getElementById('vocab-fb-edit-area').style.display = '';
@@ -9109,7 +9159,7 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
       const pt = document.getElementById('vocab-fb-pt').value.trim();
       const en = document.getElementById('vocab-fb-en').value.trim();
       if(!pt || !en) return;
-      await editUserVocabItem(item.id, {pt, en});
+      await editVocabItem(item.id, {pt, en});
       area.innerHTML = '<p class="small muted">Salvo.</p>';
     });
   });
@@ -9813,6 +9863,7 @@ function renderEndingsQuestion(){
     <div class="progress-bar"><div style="width:${pct}%"></div></div>
     <div class="card prompt-card">
       <div class="prompt-tag">Infinitivo: ${escapeHtml(q.infinitive)}</div>
+      <div class="small muted" style="margin-bottom:8px;">${escapeHtml(q.en)}</div>
       <div class="prompt-sentence">${escapeHtml(q.ptBlank)}</div>
       <div class="answer-row">
         <input type="text" id="endings-answer" placeholder="Complete a conjugação" style="font-size:16px;flex:1;" autocomplete="off">

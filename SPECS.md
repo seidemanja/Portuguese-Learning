@@ -1337,3 +1337,50 @@ same way for any future book.
   form for the given tense+verb (e.g. imperativeAffirmative only allows tu/vocês,
   since eu/nós have no imperative form; impersonal verbs like "haver" skip person
   selection entirely).
+
+## 2026-12-07 — Fixed vocab quiz "repeated terms" bug + 3 more Mudanças items
+
+- **Root cause of the repeated-terms bug** (user: "when I have novo selected
+  in the filter menu before starting a quiz, I expect to not see repeated
+  terms ACROSS quizzes"): the end-of-session "Praticar de novo" button
+  always restarted via `startVocabPreset('mixed')`, regardless of which
+  status filter (novo/errei/aprendendo/etc.) the just-finished session
+  actually used. So a "novo"-only session, once continued, silently started
+  pulling from the full wrong+learning+new+mastered pool — surfacing words
+  the learner had just seen (now "wrong"/"learning") as if they were
+  repeats. `progressVocab` was checked directly (queried with limit:1000,
+  got back only 625 real documents, well under the existing 1000-doc
+  startup-load cap) — so the earlier truncation hypothesis was ruled out;
+  the cap was never the problem.
+  Fix: `VocabSession` now remembers `statusFilter` (set by
+  `startVocabSession`'s new third argument, threaded through from
+  `startVocabPreset`/`runVocabStart`), and "Praticar de novo" re-runs
+  `startVocabPreset(VocabSession.statusFilter)` instead of a hardcoded
+  `'mixed'` — so a continued session keeps the same filter the learner
+  picked, and already-answered words correctly drop out of the "novo" pool.
+- Terminações quizzes: re-added the English translation to the quiz prompt
+  screen (reverting just that part of the earlier "hide tense/EN until
+  feedback" change) per "In terminações page, add English translation back
+  to the prompt for quizzes." The tense name stays hidden, since only the
+  EN removal was asked to be reversed.
+- Vocab quiz feedback: removed the "Raiz latina" (Latin root) block from the
+  example box per "Get rid of the roots shown in vocab quiz feedback" —
+  scoped to the quiz feedback page only; "Estudar vocabulário" (study mode)
+  still shows the root. `renderExampleContent`/`fillVocabExampleBox` take a
+  new `showRoot` flag for this.
+- Vocab quiz feedback: "Editar palavra"/"Excluir palavra" are now always
+  shown, not just for user-added words, per "In vocab quizzes, at some point
+  I saw the ability to edit or delete the term, but most times its not
+  there. Those abilities should always be there on the feedback page." A
+  curated (source-file) word can't be rewritten in place, so edits/deletes
+  on one are now recorded as a per-word override in a new `vocabOverrides`
+  collection (id -> `{pt?, en?, deleted?}`), applied to `State.vocabStatic`
+  on every load (`loadAllProgress`, with its own `.limit(1000)` query — the
+  hard db-query-limit rule still applies). User-added words still go
+  through the existing `userVocab` edit/delete path unchanged.
+- Not implemented yet: the large "AI friend" conversational-assistant
+  feature request (highlight-to-translate popup with save-to-vocab,
+  auto-save from conversation, genuinely conversational rather than
+  Q&A-only, spanning all tenses/conjugations) — flagged to the user as its
+  own, separately-scoped initiative rather than silently attempted as part
+  of this batch; still sitting in `appFeedback`, not cleared.
