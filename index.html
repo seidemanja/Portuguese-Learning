@@ -8527,10 +8527,72 @@ async function addNote(kind, id, text){
   return next;
 }
 
+// Progress writes (quiz attempts, flags, notes, overrides, priority) are all
+// fire-and-forget by design — the UI never waits on the network, so answering
+// stays instant. The risk: if the tab/app closes (or the network drops) in the
+// narrow window before that write actually reaches the server, it's silently
+// lost, and nothing about it survives to the next load. Reported case: a vocab
+// word answered correctly reappeared under "Novo" the next day because its
+// write never made it to the db. Fix: every write to persistDoc() is first
+// mirrored into a localStorage "outbox" — a synchronous, local, zero-network
+// operation that survives even if the tab is killed a moment later — then
+// retried against the real db a few times; it's only cleared from the outbox
+// once a write actually succeeds. On the next app load, flushPendingWrites()
+// (called from loadAllProgress) replays anything still sitting in the outbox,
+// so a write that never made it out last time gets another chance, and the
+// in-memory cache is corrected to match it rather than the stale server copy.
+const PENDING_WRITES_KEY = 'pp_pending_progress_writes';
+function loadPendingWrites(){
+  try{ return JSON.parse(localStorage.getItem(PENDING_WRITES_KEY) || '{}'); }
+  catch(e){ return {}; }
+}
+function savePendingWrites(map){
+  try{ localStorage.setItem(PENDING_WRITES_KEY, JSON.stringify(map)); }
+  catch(e){ /* storage unavailable/full — nothing more we can do locally */ }
+}
+function setPendingWrite(kind, id, data){
+  const map = loadPendingWrites();
+  map[kind+'/'+id] = data;
+  savePendingWrites(map);
+}
+function clearPendingWrite(kind, id){
+  const map = loadPendingWrites();
+  delete map[kind+'/'+id];
+  savePendingWrites(map);
+}
+async function writeDocWithRetry(kind, id, data, attempt){
+  attempt = attempt || 1;
+  try{
+    await State.db.collection(collectionFor(kind)).doc(id).set(data);
+    clearPendingWrite(kind, id);
+  }catch(e){
+    console.warn('db write failed', kind, id, 'attempt', attempt, e);
+    if(attempt < 3){
+      await new Promise(r => setTimeout(r, attempt*800));
+      return writeDocWithRetry(kind, id, data, attempt+1);
+    }
+    // Gives up for now (still non-blocking) but stays in the outbox, so the
+    // next app load's flushPendingWrites() will try it again.
+  }
+}
 async function persistDoc(kind, id, data){
+  setPendingWrite(kind, id, data);
   if(!State.db) return;
-  try{ await State.db.collection(collectionFor(kind)).doc(id).set(data); }
-  catch(e){ console.warn('db write failed', kind, id, e); }
+  await writeDocWithRetry(kind, id, data);
+}
+// Replays anything left in the outbox from a previous session (e.g. a write
+// that never confirmed before the tab closed). The pending copy is the most
+// recently known state for that item — it's still pending precisely because
+// the server might not have it — so it overwrites whatever loadAllProgress
+// just loaded into the cache, not the other way around.
+async function flushPendingWrites(){
+  const map = loadPendingWrites();
+  for(const key of Object.keys(map)){
+    const slash = key.indexOf('/');
+    const kind = key.slice(0, slash), id = key.slice(slash+1);
+    cacheFor(kind)[id] = map[key];
+    await writeDocWithRetry(kind, id, map[key]);
+  }
 }
 
 // AI friend persistence: one doc per chat message (keeps the full
@@ -8626,6 +8688,9 @@ async function loadAllProgress(){
       Object.assign(v, ov);
       return true;
     });
+    // Replay any progress write that never confirmed before a previous
+    // session's tab/app closed — see persistDoc()'s outbox above.
+    await flushPendingWrites();
   }catch(e){
     console.warn('progress load failed', e);
     showBanner('Não foi possível carregar seu progresso salvo agora. Tente recarregar a página.', true);

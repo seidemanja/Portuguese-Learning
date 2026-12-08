@@ -1627,3 +1627,43 @@ and gets rid of the last word looked up":
   as the close button, so a stale looked-up word is never left sitting
   there the next time it's reopened. `resetQuizLookup()` (called from
   `startVocabSession()`) is now just an alias for this same function.
+
+### 2026-12-08 (same day, follow-up): progress writes made robust — localStorage outbox + retry
+
+Investigated a report of a vocab word ("pretender") answered the day
+before reappearing under "Novo" — confirmed via `db_get` on its
+`progressVocab` doc that it had `version: 1` (its first-ever successful
+write was from the live debugging session, not the day before), i.e. the
+earlier attempt's write genuinely never reached the database. Root cause:
+every progress write (`recordAttempt`, `toggleFlag`, `addNote`,
+`overrideLast`, `setVocabPriority`, all funneled through `persistDoc`) is
+deliberately fire-and-forget — the UI shows feedback instantly without
+waiting on the network round-trip — so a write in flight when the tab/app
+closes (or the network drops) is silently lost with no trace and no way
+to recover it after the fact.
+
+Per "make it robust," `persistDoc()` now has two layers of defense,
+without giving up the instant-feedback UI behavior:
+- **localStorage outbox.** Every write first mirrors synchronously into
+  `localStorage` (`pp_pending_progress_writes`, a map of `"kind/id"` →
+  the document being written) — a local, zero-network operation that
+  completes even if the tab is killed a moment later. The entry is only
+  removed once the real database write actually confirms.
+- **Retry with backoff.** A failed write (`writeDocWithRetry`) retries up
+  to 3 times (800ms/1600ms backoff) before giving up for that session —
+  covers ordinary transient network blips without any extra code at the
+  call sites.
+- **Flush on next load.** `loadAllProgress()` now calls
+  `flushPendingWrites()` after populating the caches from the server:
+  anything still sitting in the outbox (meaning it never confirmed last
+  time) is applied on top of the just-loaded cache — the pending copy
+  wins over the server's stale one, since it's the most recent known
+  state — and retried against the database again. This is what actually
+  closes the "pretender" gap: a write lost to a closed tab now gets
+  caught and resynced the next time the app opens, instead of vanishing
+  permanently.
+- Deliberately not changed: writes are still not awaited before showing
+  quiz feedback (kept instant, per the original design) and there's no
+  visible "still syncing" indicator in the UI — the fix is entirely
+  background/best-effort. Flag if the user wants visible sync-status
+  feedback added later.
