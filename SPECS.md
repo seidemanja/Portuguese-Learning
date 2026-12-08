@@ -1432,3 +1432,32 @@ building a new feature:
   if so (and not already in their vocab), it's added to `userVocab`
   automatically and a short confirmation bubble is appended. This is
   separate from, and in addition to, the existing highlight-to-save flow.
+
+### 2026-12-08: Vocab — starred/wrong words no longer count as "novo"; priority dropdown added
+
+- **Bug fix**: starring a vocab word (flagging it, with no quiz attempts
+  yet) still showed it as "novo" everywhere — the vocab quiz's "novo"
+  pool, the Progresso dashboard counts, and the Progresso vocab list
+  filter — because `computeStatus()` only looked at
+  correctCount/incorrectCount and ignored `flagged` entirely. Per
+  "anything that already has a star, or is already marked as errada,
+  should be considered not novo right now since it means i already tried
+  it": `computeStatus()` now returns `'learning'` (not `'new'`) for a
+  flagged word with zero attempts. A `wrong`-status word already fell out
+  of "novo" before this fix (any recorded attempt already excludes
+  `'new'`), so that half of the request was already correct. Also fixed a
+  related `toggleFlag()` bug where it computed the new `status` from the
+  *pre-flip* flagged value, and changed every status-filter site
+  (`vocabPoolFor`, `vocabCounts`, `renderProgressVocabList`, the
+  dashboard's wrong/mastered lists) to call `computeStatus(doc)` fresh
+  every time rather than trusting a possibly-stale cached `doc.status`
+  field — so this fix applies immediately to already-starred words from
+  before today, with no data migration needed.
+- **Priority dropdown**: added a small `<select>` next to the star — in
+  both the vocab quiz feedback card and the Progresso vocab list — with
+  options "1: Core term", "2: Good to know", "3: Extra", per the user's
+  exact wording. Stored as `priority` (1/2/3, or unset) on the same
+  `progressVocab` doc the star/flag already lives on
+  (`setVocabPriority()`), so it works for curated and user-added words
+  alike with no new collection. Not yet wired into any filter/sort — just
+  captured for now.

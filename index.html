@@ -323,6 +323,7 @@ details.customize[open] > summary:before{content:'▾';}
 
 .flag-star{cursor:pointer; font-size:19px; line-height:1; background:none; border:none; color:var(--ink-dim); opacity:.5;}
 .flag-star[data-on="1"]{color:var(--ink); opacity:1;}
+.priority-select{font-size:12px; padding:3px 4px; border-radius:6px; border:1px solid var(--line); background:var(--surface); color:var(--ink); max-width:108px; flex:none;}
 
 /* chat */
 .chat-bubble{max-width:80%; padding:10px 14px; border-radius:14px; font-size:14.5px; line-height:1.5; white-space:pre-wrap;}
@@ -8291,6 +8292,28 @@ function escapeHtml(s){
 }
 function uid(prefix){ return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
 function flagGlyph(on){ return on ? '★' : '☆'; }
+const VOCAB_PRIORITY_LABELS = {1:'1: Core term', 2:'2: Good to know', 3:'3: Extra'};
+function priorityDropdownHtml(doc, id){
+  const cur = doc && doc.priority ? String(doc.priority) : '';
+  const opts = ['', '1', '2', '3'].map(v=>{
+    const label = v ? VOCAB_PRIORITY_LABELS[v] : 'Prioridade…';
+    return `<option value="${v}" ${cur===v?'selected':''}>${label}</option>`;
+  }).join('');
+  return `<select class="priority-select" data-vprio="${escapeHtml(id)}" title="Prioridade">${opts}</select>`;
+}
+async function setVocabPriority(id, priority){
+  const prev = State.progressVocab[id] || {correctCount:0, incorrectCount:0, flagged:false, notes:[], recent:[]};
+  const next = Object.assign({}, prev, {priority: priority || null});
+  next.status = computeStatus(next);
+  State.progressVocab[id] = next;
+  persistDoc('vocab', id, next); // fire-and-forget, same as toggleFlag
+  return next;
+}
+function wirePriorityDropdowns(wrap){
+  wrap.querySelectorAll('[data-vprio]').forEach(sel=>{
+    sel.addEventListener('change', ()=>{ setVocabPriority(sel.dataset.vprio, sel.value); });
+  });
+}
 function shuffle(arr){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
 function pickRandom(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function todayISO(){ return new Date().toISOString().slice(0,10); }
@@ -8312,7 +8335,12 @@ function clearBanner(){ document.getElementById('global-banner').innerHTML = '';
 function computeStatus(doc){
   if(!doc) return 'new';
   const total = (doc.correctCount||0) + (doc.incorrectCount||0);
-  if(total === 0) return 'new';
+  // Starring a word (flagged) means the learner already looked at/tried
+  // it, even before any quiz attempt is recorded — so it should drop out
+  // of "novo" right away rather than waiting for a first attempt. Per
+  // "anything that already has a star... should be considered not novo
+  // right now since it means i already tried it."
+  if(total === 0) return doc.flagged ? 'learning' : 'new';
   if(doc.lastResult === false) return 'wrong';
   if((doc.correctCount||0) >= 3) return 'mastered';
   return 'learning';
@@ -8368,7 +8396,8 @@ async function overrideLast(kind, id, newCorrect){
 async function toggleFlag(kind, id){
   const cache = cacheFor(kind);
   const prev = cache[id] || {correctCount:0, incorrectCount:0, notes:[], recent:[]};
-  const next = Object.assign({}, prev, {flagged: !prev.flagged, status: computeStatus(prev)});
+  const next = Object.assign({}, prev, {flagged: !prev.flagged});
+  next.status = computeStatus(next);
   cache[id] = next;
   persistDoc(kind, id, next); // fire-and-forget: local cache is already updated, UI doesn't wait on the network
   return next;
@@ -8542,7 +8571,7 @@ function vocabCounts(){
   const counts = {new:0, learning:0, wrong:0, mastered:0, flagged:0, total: allVocab().length};
   allVocab().forEach(v => {
     const doc = State.progressVocab[v.id];
-    const st = doc ? (doc.status || computeStatus(doc)) : 'new';
+    const st = doc ? computeStatus(doc) : 'new';
     counts[st] = (counts[st]||0) + 1;
     if(doc && doc.flagged) counts.flagged++;
   });
@@ -8624,7 +8653,7 @@ const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10,
 function vocabPoolFor(statusFilter){
   return allVocab().filter(v=>{
     const doc = State.progressVocab[v.id];
-    const st = doc ? (doc.status||computeStatus(doc)) : 'new';
+    const st = doc ? computeStatus(doc) : 'new';
     if(statusFilter==='all') return true;
     if(statusFilter==='flagged') return !!(doc && doc.flagged);
     return st === statusFilter;
@@ -9125,6 +9154,7 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
         <div class="icon">${verdict?'✓':'✗'}</div>
         <div class="label">${verdict?'Correto!':'Incorreto'}</div>
         <span class="spacer"></span>
+        ${priorityDropdownHtml(doc, item.id)}
         <button class="flag-star" id="vocab-flag" data-on="${doc&&doc.flagged?1:0}" title="Marcar para revisão">${flagGlyph(doc&&doc.flagged)}</button>
       </div>
       <div class="answer-compare">
@@ -9148,6 +9178,7 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
       <button class="btn primary block" id="vocab-next" style="margin-top:16px;">Continuar</button>
     </div>`;
   document.getElementById('vocab-next').addEventListener('click', ()=>{ VocabSession.idx++; if(verdict) VocabSession.correct++; nextVocabQuestion(); });
+  wirePriorityDropdowns(sess);
   const flagBtn = document.getElementById('vocab-flag');
   flagBtn.addEventListener('click', async ()=>{
     const d = await toggleFlag('vocab', item.id);
@@ -11058,7 +11089,7 @@ function renderProgressVocabList(){
   const wrap = document.getElementById('progress-vocab-list');
   let items = allVocab().filter(v=>{
     const doc = State.progressVocab[v.id];
-    const st = doc ? (doc.status||computeStatus(doc)) : 'new';
+    const st = doc ? computeStatus(doc) : 'new';
     if(progressBookFilter!=='all' && v.bookId !== progressBookFilter) return false;
     if(progressVocabFilter==='all') return true;
     if(progressVocabFilter==='flagged') return !!(doc && doc.flagged);
@@ -11086,6 +11117,7 @@ function renderProgressVocabList(){
     return `<div class="item-row">
       <div class="main"><div class="pt">${escapeHtml(v.pt)}</div><div class="en">${escapeHtml(v.en)}</div>${attemptLine}</div>
       <span class="small muted num">${doc.correctCount||0}✓ ${doc.incorrectCount||0}✗</span>
+      ${priorityDropdownHtml(doc, v.id)}
       <button class="flag-star" data-pvflag="${escapeHtml(v.id)}" data-on="${doc.flagged?1:0}">${flagGlyph(doc.flagged)}</button>
     </div>`;
   }).join('') + (total>300 ? `<p class="small muted" style="margin-top:8px;">Mostrando 300 de ${total} — use um filtro para refinar.</p>` : '');
@@ -11096,6 +11128,7 @@ function renderProgressVocabList(){
       btn.textContent = flagGlyph(d.flagged);
     });
   });
+  wirePriorityDropdowns(wrap);
 }
 
 function renderProgress(){
@@ -11138,7 +11171,7 @@ const ChatSession = {turns:[], busy:false, controller:null};
 function buildProgressSummary(){
   const wrongVocab = allVocab().filter(v=>{
     const d = State.progressVocab[v.id];
-    return d && (d.status||computeStatus(d))==='wrong';
+    return d && computeStatus(d)==='wrong';
   }).map(v=>{
     const d = State.progressVocab[v.id];
     const last = (d.recent||[]).slice(-1)[0];
@@ -11146,7 +11179,7 @@ function buildProgressSummary(){
   });
   const masteredVocab = allVocab().filter(v=>{
     const d = State.progressVocab[v.id];
-    return d && (d.status||computeStatus(d))==='mastered';
+    return d && computeStatus(d)==='mastered';
   }).map(v=>v.pt);
   const flaggedVocab = allVocab().filter(v=>State.progressVocab[v.id] && State.progressVocab[v.id].flagged)
     .map(v=>({pt:v.pt, en:v.en, notes:(State.progressVocab[v.id].notes||[]).map(n=>n.text)}));
