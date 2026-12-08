@@ -1384,3 +1384,51 @@ same way for any future book.
   Q&A-only, spanning all tenses/conjugations) — flagged to the user as its
   own, separately-scoped initiative rather than silently attempted as part
   of this batch; still sitting in `appFeedback`, not cleared.
+
+### 2026-12-08: Assistente tab — "AI friend" persona, persistent cross-session memory, highlight-to-save in chat
+
+Implemented the "AI friend" item from "Mudanças a fazer" (the only one left
+in `appFeedback`), upgrading the pre-existing Assistente chat rather than
+building a new feature:
+
+- **Persistent memory across sessions.** The chat's full transcript is now
+  persisted one-doc-per-message to a new `assistantChat` collection
+  (`State.assistantChat`, loaded in `loadAllProgress` with `.limit(1000)`)
+  instead of living only in the in-memory `ChatSession.turns`, which used to
+  reset on every reload. On load, `renderChatHistory()` replays every saved
+  message into both the UI and `ChatSession.turns`. When building the actual
+  API call, only the most recent 50 turns (`ChatSession.turns.slice(-50)`)
+  are sent, with `buildGroundingContext()` telling the model this is a
+  slice of a much longer, ongoing friendship — to keep API cost/context
+  bounded while the stored history stays complete.
+- **"Sobre mim" bio.** A new collapsed box on the Assistente tab lets the
+  user maintain free-text background info about themselves, saved
+  permanently to a new `assistantProfile/bio` doc (`State.assistantBio`,
+  `saveAssistantBio()`) and always included in `buildGroundingContext()`.
+  Seeded once via direct db write with the background the user gave in
+  chat (name, spouse, in-laws, work, location, etc.) — that literal text
+  lives only in the app's own `assistantProfile` collection, not duplicated
+  here in SPECS.md.
+- **Friend persona + correction-first, per the user's own stated rules**:
+  `buildGroundingContext()` was rewritten so the assistant (1) always
+  checks the learner's last message for a grammar/vocab mistake and opens
+  with a short correction before anything else, if there is one; (2) makes
+  its own statements/opinions and doesn't just ask questions — replies
+  don't need to end in a question, and short/silent beats are fine; (3)
+  speaks slowly and simply, mostly in Portuguese; (4) varies tenses/persons
+  over time rather than defaulting to one safe tense, across the full
+  conjugation scope in `data/conjugations.json`; (5) treats the
+  conversation as ongoing across sessions, not a fresh intro each time.
+- **Highlight-to-translate/save now works inside the chat.** Highlighting
+  text inside an assistant chat bubble (`.chat-bubble.assistant`) now
+  triggers the same `translateSelection()` popup used in the news reader
+  (translate + "Salvar no vocabulário"), reusing the existing function
+  rather than duplicating it; its prompt wording was generalized away from
+  "reading a real news article" so it reads naturally for either context.
+- **Auto-save from conversation.** After each assistant reply,
+  `maybeSaveRequestedVocab(userText)` makes a small best-effort
+  `State.sample.json(...)` (`modelTier:'quick'`) call asking only whether
+  the learner's message explicitly asked to save a specific word/phrase;
+  if so (and not already in their vocab), it's added to `userVocab`
+  automatically and a short confirmation bubble is appended. This is
+  separate from, and in addition to, the existing highlight-to-save flow.
