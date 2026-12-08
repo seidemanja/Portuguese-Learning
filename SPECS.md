@@ -1604,3 +1604,26 @@ building a new feature:
   Per the project's standing feedback-log workflow (AGENTS.md): check each
   item against what's actually implemented, act on anything not yet done,
   then remove it from the db once confirmed — not a blind "clear the list."
+
+### 2026-12-08 (same day, follow-up): vocab quiz lookup — collapsed-by-default button, click-off closes and clears
+
+Reported: on desktop the lookup panel added above was always open and
+overlapping quiz content on the right. Per "have it just be a button that
+opens larger when clicked, and when click off of it, it minimizes again
+and gets rid of the last word looked up":
+
+- The widget (`#quiz-lookup-widget`, wrapping the toggle button and panel)
+  is now collapsed to just a small pill button by default on **both**
+  desktop and mobile — no longer an always-open panel on desktop. Clicking
+  it expands the panel right where the button was (`position:absolute`
+  inside the `position:fixed` widget), so it still never reflows the quiz
+  card, and now never overlaps it either since it's collapsed until asked
+  for. Mobile keeps the round floating-button look and the full-screen
+  overlay once expanded, unchanged from before.
+- **Closing (clicking outside the open widget, its own ✕, or collapsing
+  it) now always clears the lookup** — a single `closeQuizLookup()` wipes
+  the input and result and removes the `.open` class, called from a
+  `document`-level click listener (`!widget.contains(e.target)`) as well
+  as the close button, so a stale looked-up word is never left sitting
+  there the next time it's reopened. `resetQuizLookup()` (called from
+  `startVocabSession()`) is now just an alias for this same function.
