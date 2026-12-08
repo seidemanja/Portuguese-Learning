@@ -8390,14 +8390,9 @@ function normalize(s){
 function acceptedAnswers(text){
   return String(text||'').split('/').map(s => s.replace(/\([^)]*\)/g,'').trim()).filter(Boolean);
 }
-// Full English text for display (quiz prompt, feedback, progress list) —
-// strips parenthetical notes like acceptedAnswers() does, but keeps every
-// slash-separated sense together instead of splitting and showing only the
-// first ("people/folks" must show as "people/folks", not just "people").
-// acceptedAnswers() itself is unchanged and still used for grading, where
-// each slash-separated sense should be accepted as its own correct answer.
+// Display-only full text; never strip "(...)" here, that's for acceptedAnswers() grading only.
 function fullEnText(text){
-  return String(text||'').replace(/\([^)]*\)/g,'').trim();
+  return String(text||'').trim();
 }
 function escapeHtml(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -8832,16 +8827,33 @@ function verbLabel(id){
 /* =====================================================================
    VOCAB QUIZ
 ===================================================================== */
-const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10, correct:0, current:null, currentDir:null, statusFilter:'mixed', priorityFilter:'all'};
+const VocabSession = {active:false, pool:[], idx:0, direction:'mixed', total:10, correct:0, current:null, currentDir:null, statusFilter:'mixed', priorityFilter:'all', lastFeedbackArgs:null};
 
+// Collapses near-duplicate entries (same headword, with/without a leading
+// article or trailing gender slash — "o prazo" vs "prazo", "Tanto/a" vs
+// "tanto") down to one, so an accidental re-add never shows the learner the
+// same word twice in one quiz. Keeps the first match (curated entries sort
+// before user-saved ones in allVocab()).
+function dedupeVocabPool(pool){
+  const seen = new Set();
+  const out = [];
+  for(const v of pool){
+    const key = normalize(v.pt).replace(/^(o|a|os|as|um|uma|uns|umas)\s+/,'').replace(/\/[a-z]+$/,'');
+    if(seen.has(key)) continue;
+    seen.add(key);
+    out.push(v);
+  }
+  return out;
+}
 function vocabPoolFor(statusFilter){
-  return allVocab().filter(v=>{
+  const pool = allVocab().filter(v=>{
     const doc = State.progressVocab[v.id];
     const st = doc ? computeStatus(doc) : 'new';
     if(statusFilter==='all') return true;
     if(statusFilter==='flagged') return !!(doc && doc.flagged);
     return st === statusFilter;
   });
+  return dedupeVocabPool(pool);
 }
 // Intersects a vocab pool with the "Prioridade" setting (1/2/3, or 'all'
 // for no filter). Priority lives on the same progressVocab doc as the
@@ -9214,6 +9226,7 @@ function startVocabSession(pool, direction, statusFilter, priorityFilter){
   // repeated terms ACROSS quizzes."
   VocabSession.statusFilter = statusFilter || 'mixed';
   VocabSession.priorityFilter = priorityFilter || 'all';
+  VocabSession.lastFeedbackArgs = null;
   document.getElementById('vocab-setup').style.display = 'none';
   document.getElementById('vocab-session').style.display = '';
   resetQuizLookup();
@@ -9250,8 +9263,9 @@ function nextVocabQuestion(){
   const promptText = dir==='pt-en' ? item.pt : fullEnText(item.en);
   const sess = document.getElementById('vocab-session');
   const pct = Math.round(100*VocabSession.idx/VocabSession.pool.length);
+  const backBtn = VocabSession.lastFeedbackArgs ? `<button class="btn ghost" id="vocab-back" style="padding:2px 8px;">Voltar</button>` : '';
   sess.innerHTML = `
-    <div class="session-meta"><span>${VocabSession.idx+1} / ${VocabSession.pool.length}</span><button class="btn ghost" id="vocab-quit" style="padding:2px 8px;">Sair</button></div>
+    <div class="session-meta"><span>${VocabSession.idx+1} / ${VocabSession.pool.length}</span><div class="row" style="gap:6px;">${backBtn}<button class="btn ghost" id="vocab-quit" style="padding:2px 8px;">Sair</button></div></div>
     <div class="progress-bar"><div style="width:${pct}%"></div></div>
     <div class="card prompt-card">
       <div class="prompt-tag">${dir==='pt-en' ? 'Português → Inglês' : 'Inglês → Português'}</div>
@@ -9270,6 +9284,15 @@ function nextVocabQuestion(){
   document.getElementById('vocab-submit').addEventListener('click', ()=> submitVocabAnswer(input.value));
   document.getElementById('vocab-idk').addEventListener('click', ()=> submitVocabAnswer('', true));
   document.getElementById('vocab-quit').addEventListener('click', exitVocabSession);
+  // One click back to the feedback page just left — "just one click back
+  // only possible from one new prompt to the previous feedback page" — so
+  // this re-renders that same feedback in review mode (its own "Continuar"
+  // just returns here, without re-advancing idx/correct).
+  const back = document.getElementById('vocab-back');
+  if(back) back.addEventListener('click', ()=>{
+    const args = VocabSession.lastFeedbackArgs;
+    if(args) renderVocabFeedback(args.item, args.dir, args.answer, args.verdict, args.method, args.accepted, true);
+  });
   prewarmExamplesFrom(VocabSession.pool, VocabSession.idx); // current item + next 2 are generated ahead, so feedback is instant when reached
 }
 
@@ -9384,11 +9407,14 @@ function fillVocabExampleBox(item, boxId, showRoot){
   });
 }
 
-function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
+function renderVocabFeedback(item, dir, answer, verdict, method, accepted, isReview){
   const sess = document.getElementById('vocab-session');
   const doc = State.progressVocab[item.id];
   const reason = VocabSession._aiReason; VocabSession._aiReason = null;
   const promptText = dir==='pt-en' ? item.pt : fullEnText(item.en);
+  // Only a fresh (non-review) feedback screen becomes the one step the next
+  // prompt can go back to — reviewing it again doesn't add another step.
+  if(!isReview) VocabSession.lastFeedbackArgs = {item, dir, answer, verdict, method, accepted};
   sess.innerHTML = `
     <div class="card">
       <div class="verdict ${verdict?'correct':'incorrect'}">
@@ -9416,9 +9442,12 @@ function renderVocabFeedback(item, dir, answer, verdict, method, accepted){
         <textarea id="vocab-note" rows="2" placeholder="ex.: lembrar com a palavra em espanhol…">${(doc&&doc.notes&&doc.notes.length)?escapeHtml(doc.notes[doc.notes.length-1].text):''}</textarea>
         <button class="btn ghost small" id="vocab-note-save" style="margin-top:6px;">Salvar nota</button>
       </div>
-      <button class="btn primary block" id="vocab-next" style="margin-top:16px;">Continuar</button>
+      <button class="btn primary block" id="vocab-next" style="margin-top:16px;">${isReview ? 'Voltar para a pergunta atual' : 'Continuar'}</button>
     </div>`;
-  document.getElementById('vocab-next').addEventListener('click', ()=>{ VocabSession.idx++; if(verdict) VocabSession.correct++; nextVocabQuestion(); });
+  document.getElementById('vocab-next').addEventListener('click', ()=>{
+    if(isReview){ nextVocabQuestion(); return; } // just return to where we were, no re-advance
+    VocabSession.idx++; if(verdict) VocabSession.correct++; nextVocabQuestion();
+  });
   wirePriorityDropdowns(sess);
   const flagBtn = document.getElementById('vocab-flag');
   flagBtn.addEventListener('click', async ()=>{

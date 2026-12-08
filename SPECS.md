@@ -1667,3 +1667,73 @@ without giving up the instant-feedback UI behavior:
   visible "still syncing" indicator in the UI — the fix is entirely
   background/best-effort. Flag if the user wants visible sync-status
   feedback added later.
+
+### 2026-12-08 (same day, follow-up): worked the 5-item Mudanças a fazer backlog
+
+- **Fixed "rodada: round" / English definitions cut off at a parenthesis.**
+  `fullEnText()` (added in an earlier round to fix the same cutoff bug for
+  "/") had been accidentally copy-adapted from `acceptedAnswers()` and kept
+  stripping `"(...)"` notes — so a word like "Rodada" → "round (of cards)"
+  displayed as just "round" in the quiz prompt, feedback, and Progresso
+  list. `fullEnText()` now just trims the raw `en` text with no stripping;
+  `acceptedAnswers()` (grading only — splits on "/", strips parens so each
+  sense is an acceptable typed answer) is unchanged.
+- **Vocab dedup, reconciled against the live database, not raw data.**
+  Before writing anything, re-derived the *effective* curated vocab list
+  (the embedded 1220-entry JSON with all existing `vocabOverrides`
+  deletes/edits actually applied — 1071 live after that) and re-ran
+  duplicate-group detection against that, instead of the raw file. This
+  mattered: the overwhelming majority of near-duplicates found by a first
+  pass against raw data turned out to already be resolved by prior
+  `vocabOverrides` deletes (186 override docs already exist, most from a
+  same-day bulk cleanup). Only a handful of genuine duplicates were still
+  live, now fixed:
+  - Curated-list same-meaning duplicates deleted via a new `vocabOverrides`
+    `{deleted:true}` doc (keeping the no-article form): `v161` "Tanto/a"
+    (dup of `v871` "tanto" — this is the exact "tanto" repeat reported),
+    `v852` "o propósito" (dup of `v203` "Propósito" — the exact "the
+    purpose" repeat reported), `v435` "A Apresentação" (dup of `v796`),
+    `v426` "O destino" (dup of `v1165`), `v81` "A mudança" (dup of `v952`),
+    `v63` "Um negócio" (dup of `v746`), `v436` "A reunião" (dup of `v954`).
+  - Two `userVocab` entries the user had saved that duplicated an
+    already-curated word were deleted outright (not an override — they're
+    the user's own docs): `umxb862yhssodl` "o prazo" (dup of curated
+    `v437` "Prazo"), `umxay8ktnrr0b3` "o quarto" (dup of curated `v1042`
+    "quarto").
+  - Deliberately left alone: pairs that share a written form but are
+    genuinely different senses, not accidental duplicates — e.g. `dever`
+    (should/ought vs. duty), `plano` (flat vs. plan), `prender` (to attach
+    vs. to arrest), `partida` (match vs. departure), `pessoal` (personal
+    vs. the team/folks), `marca` (brand vs. a mark), `fundo` (background
+    vs. the back), `pelo` (by-the/through-the vs. fur). These are
+    intentional polysemy, not the "listed it twice" problem reported.
+- **Systemic de-dup defense in `vocabPoolFor()`.** Added
+  `dedupeVocabPool()`, which collapses any remaining near-duplicate
+  headwords (same word modulo a leading article or trailing gender slash —
+  "o prazo" vs. "prazo", "Tanto/a" vs. "tanto") down to one entry before a
+  quiz pool is built, keeping the first match. This is a standing
+  guarantee going forward — per "do better at deduping and avoiding
+  repeats" — not just the one-time data cleanup above; a future accidental
+  re-add of an already-known word will no longer show the learner the
+  same word twice in one quiz.
+- **One-click back button from a new prompt to the previous feedback
+  page**, per "add ability to go back to a previous feedback page. Just
+  one click back only possible from one new prompt to the previous
+  feedback page." `VocabSession.lastFeedbackArgs` remembers only the most
+  recently *left* feedback screen (reset to null on a new session, and not
+  overwritten while reviewing); the next prompt screen shows a small
+  "Voltar" button next to "Sair" whenever that exists. Clicking it
+  re-renders that exact feedback screen in a review mode where its
+  "Continuar" button is relabeled "Voltar para a pergunta atual" and
+  simply returns to the same next question without re-advancing
+  `VocabSession.idx`/`correct` a second time — so going back and forward
+  again can never double-count an answer.
+- **"New terms count goes down then back up" — same root cause as the
+  "pretender" issue above, already fixed by the outbox/retry/flush-on-load
+  work in the entry directly above this one.** The dashboard's "novos"
+  count is a live tally over `State.progressVocab`; before that fix, a
+  fire-and-forget write lost to a closed tab meant the word's progress
+  doc silently reverted to "new" on the next load, which is exactly a
+  count that drops when answered and climbs back up later. No separate
+  fix needed — flagged here so a future session doesn't re-diagnose it as
+  a new bug.
